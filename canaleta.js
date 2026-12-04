@@ -8,7 +8,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { hormigonera } from './camiones3d.js';
+import { hormigonera, mandoCamara } from './camiones3d.js';
 
 const CSS = `
 #cnCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;color:#fff}
@@ -143,7 +143,7 @@ function iniciar(op, res){
     <div id="cnBots"><button id="cnIzq">◀ CANALETA</button><button id="cnDer2">CANALETA ▶</button><button id="cnDesc">DESCARGAR</button></div>
     <div id="cnPanel"><div class="caja"><h3>🚚 ¡A descargar por canaleta!</h3>
       <p>${esc(op.chofer || 'El chófer')} llega a <b>${esc(op.cliente || 'la obra')}</b>. Aquí no hace falta bomba: se descarga directamente con la <b>canaleta</b> del camión en la <b>zanja de la cimentación</b>.</p>
-      <p>🕹️ <b>Joystick</b> (o WASD): mueve el camión hacia donde mira la cámara (marcha atrás si miras hacia atrás). Lleva la punta de la canaleta encima de la zanja.</p>
+      <p>🕹️ <b>Joystick</b> (o WASD): empújalo <b>hacia donde quieras ir en la pantalla</b> y el camión gira hacia allí; hacia ti, marcha atrás. Lleva la punta de la canaleta encima de la zanja.</p>
       <p>◀ ▶ <b>Gira la canaleta</b> (Q / E) y mantén <b>DESCARGAR</b> (espacio). Solo sale hormigón con el camión parado o muy despacio. Llena toda la zanja hasta la cuerda amarilla.</p>
       <p>📷 Gira la cámara arrastrando en la pantalla o con ⟲ ⟳.</p>
       <button id="cnEmpezar">¡Empezar!</button></div></div>`);
@@ -201,16 +201,14 @@ function iniciar(op, res){
     st.t += dt; const K = S.teclas, B = S.bot;
     let jx = S.joy.x, jy = S.joy.y;
     if (K.has('a') || K.has('arrowleft')) jx = -1; if (K.has('d') || K.has('arrowright')) jx = 1; if (K.has('w') || K.has('arrowup')) jy = -1; if (K.has('s') || K.has('arrowdown')) jy = 1;
-    // el joystick va "hacia donde mira la cámara": si miras hacia atrás, arriba es marcha atrás
-    const cd = new THREE.Vector3(); camera.getWorldDirection(cd); const sc = cd.x * Math.cos(st.a) + cd.z * Math.sin(st.a) >= 0 ? 1 : -1;
-    const objetivo = -jy * sc * (sc * -jy > 0 ? 4.5 : 2.4);
-    st.v += Math.max(-4 * dt, Math.min(4 * dt, objetivo - st.v)); if (Math.abs(jy) < .05) st.v *= Math.max(0, 1 - dt * 3);
-    // dirección: con la cámara mirando hacia donde se mueve, joystick a la derecha = el camión va hacia la derecha de la pantalla
-    st.dir += (jx * .55 * (st.v >= 0 ? 1 : -1) - st.dir) * Math.min(1, dt * 4);
+    // mando "hacia donde apuntas" (según la cámara): el camión gira hacia allí; hacia atrás, marcha atrás girando la trasera
+    const mc = mandoCamara(st, jx, jy, camera, { vAd: 4.5, vAt: 3, maxDir: .55, dt });
+    st.v += Math.max(-4 * dt, Math.min(4 * dt, mc.v - st.v)); if (!mc.L) st.v *= Math.max(0, 1 - dt * 3);
+    st.dir += (mc.dir - st.dir) * Math.min(1, dt * 5);
     const nx = st.x + Math.cos(st.a) * st.v * dt, nz = st.z + Math.sin(st.a) * st.v * dt, na = st.a + st.v / batalla * Math.tan(st.dir) * dt;
     const o = choca(nx, nz, na);
-    if (o){ if (Math.abs(st.v) > .6 && st.t - (st.ultG || -9) > .8){ st.golpes++; st.ultG = st.t; aviso(o.zanja ? '¡Cuidado, la rueda se mete en la zanja!' : '¡Golpe!'); S.sacudida = .25; ton(70, .3); } st.v *= -.2; }
-    else { st.x = nx; st.z = nz; st.a = na; }
+    if (o){ if (Math.abs(st.v) > .6 && st.t - (st.ultG || -9) > .8){ st.golpes++; st.ultG = st.t; aviso(o.zanja ? '¡Cuidado, la rueda se mete en la zanja!' : '¡Golpe!'); S.sacudida = .25; ton(70, .3); } st.v *= -.2; st.bloq = (st.bloq || 0) + dt; if (st.bloq > .35 && Math.hypot(jx, jy) > .3 && !(st.maniobra > 0)){ st.maniobra = 1.1; st.marchaM = st.marcha || 1; st.bloq = 0; } }
+    else { st.x = nx; st.z = nz; st.a = na; st.bloq = 0; }
     // canaleta: gira ±80°
     if (B.izq || K.has('q')) st.ang = Math.min(1.4, st.ang + dt * .9); if (B.der || K.has('e')) st.ang = Math.max(-1.4, st.ang - dt * .9);
     // descarga: solo con el camión casi parado

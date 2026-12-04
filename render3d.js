@@ -68,7 +68,42 @@ function fusionar(g){
   for (const { m, gs } of cubos.values()){ const mesh = new THREE.Mesh(mergeGeometries(gs), m); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); }
   return g;
 }
-function colocarEn(obj, x, z, escala = 1){ if (!obj.userData.sinFusion) fusionar(obj); obj.position.set(x, hMesh(x, z), z); obj.scale.setScalar(M * escala); scene.add(obj); return obj; }
+// Gestos con dos dedos hechos a mano (como un mapa del móvil): pellizcar = zoom, girar los dedos = rotar,
+// arrastrar con los dos dedos = mover, y subir/bajar los dos dedos a la vez = inclinar.
+// Con un dedo sigue moviendo el mapa MapControls. Al levantar un dedo no da saltos.
+function gestosTactiles(cv){
+  const dedos = new Map(); let modo = null, prev = null;
+  const medir = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+  const parar = e => { e.stopImmediatePropagation(); e.preventDefault(); };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedos.size === 2){ modo = 'dos'; prev = medir(); anim = null; window.SEGUIDO = null; parar(e); }
+    else if (dedos.size > 2 || modo) parar(e);
+  }, { capture: true });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch' || !dedos.has(e.pointerId)) return;
+    dedos.get(e.pointerId).x = e.clientX; dedos.get(e.pointerId).y = e.clientY;
+    if (!modo) return; parar(e);
+    if (modo !== 'dos' || dedos.size < 2) return;
+    const m = medir(), t = controls.target, off = camera.position.clone().sub(t);
+    // zoom
+    const L = Math.max(controls.minDistance, Math.min(controls.maxDistance, off.length() * prev.d / Math.max(20, m.d))); off.setLength(L);
+    // giro
+    let da = m.ang - prev.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), -da);
+    // inclinar con los dos dedos a la vez (solo si casi no se separan)
+    const sph = new THREE.Spherical().setFromVector3(off);
+    if (Math.abs(m.d - prev.d) < 6) sph.phi = Math.max(controls.minPolarAngle, Math.min(controls.maxPolarAngle, sph.phi - (m.my - prev.my) * .004));
+    off.setFromSpherical(sph);
+    // mover con el punto medio
+    const k = L * 1.15 / innerHeight, fw = new THREE.Vector3(-off.x, 0, -off.z).normalize(), rt = new THREE.Vector3(-fw.z, 0, fw.x);
+    t.addScaledVector(rt, -(m.mx - prev.mx) * k).addScaledVector(fw, (m.my - prev.my) * k * (Math.abs(m.d - prev.d) < 6 ? 0 : 1));
+    camera.position.copy(t).add(off); prev = m;
+  }, { capture: true });
+  const fin = e => { if (e.pointerType !== 'touch') return; dedos.delete(e.pointerId);
+    if (modo){ if (dedos.size === 1) modo = 'fin'; if (dedos.size === 0) modo = null; } };   // el pointerup siempre llega a MapControls (así no se queda colgado)
+  cv.addEventListener('pointerup', fin, { capture: true }); cv.addEventListener('pointercancel', fin, { capture: true });
+}function colocarEn(obj, x, z, escala = 1){ if (!obj.userData.sinFusion) fusionar(obj); obj.position.set(x, hMesh(x, z), z); obj.scale.setScalar(M * escala); scene.add(obj); return obj; }
 const camDist = () => camera.position.distanceTo(controls.target);
 const RR = () => (typeof R !== 'undefined' ? R : null);      // estado del día (juego.js)
 
@@ -89,7 +124,8 @@ function crearEscena(){
   controls.minDistance = .12; controls.maxDistance = 95;
   controls.maxPolarAngle = 1.22; controls.minPolarAngle = .15;
   controls.zoomToCursor = true; controls.zoomSpeed = 1.2;
-  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+  gestosTactiles(cv);
   const [cx, cz] = P(29.035, -13.64);
   const fv = innerWidth < innerHeight ? 1.9 : 1;          // en vertical (móvil) hay que alejarse más
   controls.target.set(cx, 0, cz + 2 + (fv > 1 ? 9 : 0));
@@ -154,9 +190,28 @@ function crearTerreno(){
   tm.onBeforeCompile = sh => {
     sh.uniforms.uDet = { value: det }; sh.uniforms.uDetF = { value: 0 }; sh.uniforms.uZon = { value: zt }; tm.userData.sh = sh;
     sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWp=(modelMatrix*vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = 'uniform sampler2D uDet; uniform float uDetF; uniform sampler2D uZon; varying vec3 vWp;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+    sh.fragmentShader = 'uniform sampler2D uDet; uniform float uDetF; uniform sampler2D uZon; varying vec3 vWp;\n' +
+      'float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n' +
+      'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>',
       `#include <map_fragment>
-       float d1=texture2D(uDet,vWp.xz*45.0).r, d2=texture2D(uDet,vWp.xz*7.0).r; diffuseColor.rgb*=mix(1.0,(0.7+0.6*d1)*(0.85+0.3*d2),uDetF);
+       float d1=texture2D(uDet,vWp.xz*45.0).r, d2=texture2D(uDet,vWp.xz*7.0).r;
+       float d0=vnoise(vWp.xz*18.0)*.6+vnoise(vWp.xz*47.0)*.4, dm=vnoise(vWp.xz*130.0)*.6+vnoise(vWp.xz*330.0)*.4;
+       // variación de tono (manchas ocres, rojizas y grises de lapilli), siempre visible
+       vec3 tinte=mix(vec3(1.10,.97,.86),vec3(.82,.84,.88),smoothstep(.3,.7,d0)); tinte*=.84+.32*dm;
+       diffuseColor.rgb*=tinte;
+       // laderas empinadas: roca volcánica oscura; llanos: tierra
+       vec3 nn=normalize(cross(dFdx(vWp),dFdy(vWp))); float pend=1.0-abs(nn.y);
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.25,.22)*(.75+.5*d2),smoothstep(.35,.7,pend)*.55);
+       diffuseColor.rgb*=mix(1.0,(0.68+0.64*d1)*(0.82+0.36*d2),uDetF);
+       // de cerca: matorral (aulagas, tabaibas) y piedras sueltas
+       if(uDetF>0.05){
+         vec2 bq=vWp.xz/.0035, bid=floor(bq), bf=fract(bq)-.5; float bh=fract(sin(dot(bid,vec2(127.1,311.7)))*43758.5453);
+         bf+=(vec2(bh,fract(bh*9.7))-.5)*.5; float br=length(bf);
+         float mat=(1.0-smoothstep(.10,.22,br))*step(.72,bh)*(1.0-smoothstep(.3,.6,pend));
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.40,.20)*(.7+.5*d1),mat*.85*uDetF);
+         float pie=(1.0-smoothstep(.06,.10,br))*step(.45,bh)*step(bh,.6);
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.19,.17),pie*.8*uDetF);
+       }
        ${zt ? `
        float nf=uDetF;
        if(nf>0.01){
@@ -292,8 +347,10 @@ function crearCarreteras(){
         uv.push(0, largo / .024, 1, largo / .024);
         const p = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
         let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-        const nx = -dz, nz = dx, y = hMesh(p[0], p[1]) + T.y;
-        pos.push(p[0], y, p[1], p[0], y, p[1]);
+        // cada borde de la calzada se apoya en su propia altura del relieve (en laderas la carretera sigue el terreno)
+        const nx = -dz, nz = dx, h2 = T.a / 2, xl = p[0] + nx * h2, zl = p[1] + nz * h2, xr = p[0] - nx * h2, zr = p[1] - nz * h2, yc = hMesh(p[0], p[1]);
+        const yl = Math.max(hMesh(xl, zl), yc - T.a * .35) + T.y, yr = Math.max(hMesh(xr, zr), yc - T.a * .35) + T.y;
+        pos.push(xl, yl, zl, xr, yr, zr);
         lado.push(nx * T.a / 2, nz * T.a / 2, -nx * T.a / 2, -nz * T.a / 2);
         if (k > 0){ const q = base + (k - 1) * 2; ind.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
       }
@@ -303,14 +360,14 @@ function crearCarreteras(){
     geo.setAttribute('lado', new THREE.Float32BufferAttribute(lado, 2));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(ind); geo.computeBoundingSphere(); geo.boundingSphere.radius += 5;
-    const m = new THREE.MeshStandardMaterial({ map: texVia(t), roughness: .9, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const ord = { pista: 0, calle: 1, sec: 2, prin: 3, auto: 4 }[t], m = new THREE.MeshStandardMaterial({ map: texVia(t), roughness: .9, polygonOffset: true, polygonOffsetFactor: -4 - ord, polygonOffsetUnits: -4 - ord * 2 });   // en los cruces la vía mayor queda encima
     m.onBeforeCompile = sh => {
       sh.uniforms.uAncho = { value: 1 }; m.userData.sh = sh;
-      sh.vertexShader = 'attribute vec2 lado; uniform float uAncho;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz += lado*uAncho; transformed.y += 0.0015*(uAncho-1.0);');
+      sh.vertexShader = 'attribute vec2 lado; uniform float uAncho;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.xz += lado*(uAncho-1.0); transformed.y += 0.0015*(uAncho-1.0);');
     };
     const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = true; mesh.normal = new THREE.Vector3(0, 1, 0);
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-    mesh.userData.tipo = t; scene.add(mesh); carreterasMat.push(mesh);
+    mesh.userData.tipo = t; mesh.renderOrder = 1 + ord; scene.add(mesh); carreterasMat.push(mesh);
   }
 }
 
@@ -1763,7 +1820,7 @@ function instalarEventos(){
   document.getElementById('rIzq').onclick = () => girar(Math.PI / 6);
   document.getElementById('rDer').onclick = () => girar(-Math.PI / 6);
   document.getElementById('rInc').onclick = inclinar;
-  zin.onclick = () => window.MODO3D ? zoom(.6) : z0(); zout.onclick = () => window.MODO3D ? zoom(1.6) : z1(); zh.onclick = () => window.MODO3D ? vistaIsla() : z2();
+  zin.onclick = () => window.MODO3D ? zoom(.6) : z0(); zout.onclick = () => window.MODO3D ? zoom(1.6) : z1(); zh.onclick = () => { if (!window.MODO3D) return z2(); window.SEGUIDO = null; const [px, pz] = P(HORINSA.planta.la, HORINSA.planta.lo); enfocar3D(px, pz, .9); }; zh.title = 'Ir a la planta';
 }
 
 /* =============================== BUCLE =============================== */
@@ -1787,8 +1844,9 @@ function cuadro3D(){
   const firma = HORINSA.planta.tolvas + '|' + (HORINSA.planta.lineas || 1);
   if (firma !== tolvasHechas){ scene.remove(plantaH); const [px, pz] = P(HORINSA.planta.la, HORINSA.planta.lo); plantaH = colocarEn(crearPlanta({ marca: 'H', fondo: '#d2201f', color: ROJO, tolvas: HORINSA.planta.tolvas, lineas: HORINSA.planta.lineas || 1, principal: true }), px, pz, 1.6); tolvasHechas = firma; }
   if (window.STOCK_PLANTA){ const k = .45 + .8 * STOCK_PLANTA.acopio; plantaH.traverse(o => { if (o.userData.acopio){ o.scale.setScalar(k / (o.userData.k0 || (o.userData.k0 = k))); } }); }
-  const ancho = Math.min(14, Math.max(1, camDist() / 2.5));
-  for (const m of carreterasMat){ if (m.material.userData.sh) m.material.userData.sh.uniforms.uAncho.value = m.userData.tipo === 'calle' ? Math.min(2, ancho) : ancho; m.visible = capas.car && (m.userData.tipo !== 'calle' || camDist() < 9); }
+  // con las casas a la vista las vías mantienen casi su ancho real (no tapan los edificios); de lejos se ensanchan como en un mapa
+  const ddA = camDist(), ancho = ddA < 16 ? 1 + ddA / 16 * .5 : Math.min(14, 1.5 + (ddA - 16) * .55);
+  for (const m of carreterasMat){ if (m.material.userData.sh) m.material.userData.sh.uniforms.uAncho.value = m.userData.tipo === 'calle' ? Math.min(1.5, ancho) : ancho; m.visible = capas.car && (m.userData.tipo !== 'calle' || camDist() < 9); }
   edificiosMesh.visible = capas.edi;
   if (rotondas){ rotondas.g.visible = capas.car && camDist() < 9; if (rotondas.g.visible) for (const a of rotondas.molinos) a.rotation.y += dtR * 1.6; }
   { const dd = camDist(), t = controls.target, R2 = Math.max(2.4, dd * 1.4); for (const b of bloquesEdif) b.g.visible = dd < 16 && Math.hypot(b.cx - t.x, b.cz - t.z) < R2; }

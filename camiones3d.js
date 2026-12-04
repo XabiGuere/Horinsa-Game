@@ -131,3 +131,22 @@ export function hormigonera(par){
   for (const zs of [-1, 1]){ ruedas.push(rueda(g, 3.5, zs * 1.07, .55, .4)); ruedas.push(rueda(g, -1.45, zs * 1.0, .55, .36, true)); ruedas.push(rueda(g, -2.75, zs * 1.0, .55, .36, true)); }
   return { g, cuba, piv, can, ruedas, luzAtras };
 }
+
+// Mando "hacia donde apuntas": el joystick marca la dirección en la pantalla (según la cámara) y la máquina
+// gira hacia allí y avanza; si apuntas hacia atrás, va marcha atrás girando la trasera hacia allí.
+// Devuelve { v objetivo, dir objetivo, marcha } para un vehículo con rumbo st.a (x = cos a, z = sin a).
+export function mandoCamara(st, jx, jy, camera, o){
+  const L = Math.min(1, Math.hypot(jx, jy)); if (L < .12) return { v: 0, dir: st.dir * .8, marcha: st.marcha || 1, L: 0 };
+  const fw = camera.getWorldDirection(new THREE.Vector3()); fw.y = 0; fw.normalize(); const rt = new THREE.Vector3(-fw.z, 0, fw.x);
+  const dx = rt.x * jx - fw.x * jy, dz = rt.z * jx - fw.z * jy, h = Math.atan2(dz, dx), w = a => Math.atan2(Math.sin(a), Math.cos(a));
+  let diff = w(h - st.a); let m = st.marcha || 1;
+  // maniobra automática: si te has quedado atascado contra algo, hace un tramo en la marcha contraria girando hacia donde apuntas
+  if (st.maniobra > 0){ st.maniobra -= o.dt || .02; const s = Math.sign(diff) || 1; return st.marchaM > 0 ? { v: -o.vAt * .7, dir: 0, marcha: -1, L, diff: 9 } : { v: o.vAd * .6, dir: 0, marcha: 1, L, diff: 9 }; }   // se despega en línea recta
+  if (m > 0 && Math.abs(diff) > 2.15 && !st.noRev) m = -1; else if (m < 0 && Math.abs(diff) < 1.5) m = 1;
+  // máquinas que trabajan de frente (pala): la marcha atrás es solo para despegarse; luego da la vuelta hacia delante
+  if (o.revMax){ st.tRev = m < 0 ? (st.tRev || 0) + (o.dt || .02) : 0; if (st.tRev > o.revMax){ m = 1; st.noRev = true; st.tRev = 0; } if (st.noRev && Math.abs(diff) < 1.2) st.noRev = false; }
+  st.marcha = m; const k = L * L * .6 + L * .4;                      // curva suave: poco joystick = muy despacio
+  if (m > 0) return { v: o.vAd * k * Math.max(.3, Math.cos(diff)), dir: Math.max(-o.maxDir, Math.min(o.maxDir, diff * 1.4)), marcha: 1, L, diff };
+  const dr = w(h - (st.a + Math.PI));
+  return { v: -o.vAt * k * Math.max(.3, Math.cos(dr)), dir: -Math.max(-o.maxDir, Math.min(o.maxDir, dr * 1.4)), marcha: -1, L, diff: dr };
+}

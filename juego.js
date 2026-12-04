@@ -531,6 +531,21 @@ function huecoManana(p){
   const h=HORA_TEMPRANO+Math.floor(carga/n)*60;                  // empieza cuando los camiones acaban lo ya programado
   return h<=13*60?h:null;
 }
+// hueco hoy: cuando los camiones acaben lo que ya tienen aceptado hoy (redondeado a la media hora)
+function huecoHoy(p){
+  if(!R.enDia||R.tarde)return null;const asf=esAsf(p),n=Math.max(1,R.camiones.filter(c=>c.chofer&&c.tipo===(asf?'asfaltera':'hormigonera')).length);
+  const carga=R.pedidos.filter(q=>q.estado==='aceptado'&&esAsf(q)===asf&&restante(q)>0).reduce((s,q)=>s+horasCamion({mat:q.mat,m3:restante(q),km:q.km}),0);
+  let h=Math.max(p.hora,R.min+30+carga/n*60);h=Math.ceil(h/30)*30;
+  return h+horasCamion({mat:p.mat,m3:p.m3,km:p.km})/n*60<=CORTE&&h<=FIN?h:null;
+}
+function ponerHoyTarde(id){
+  const p=R.pedidos.find(q=>q.id===id);if(!p||p.estado!=='llamada')return;const h=huecoHoy(p);
+  if(h===null){toast('⏳ Hoy ya no da tiempo: ofrécele mañana.','mal');pintarUI(true);return}
+  const retraso=h-p.hora,prob=Math.max(.3,Math.min(.95,1-retraso/300));
+  if(retraso<=0||rnd()<prob){p.hora=h;p.expira=Math.max(p.expira,h);p.estado='aceptado';p.preguntar=false;toast(`⏳ ${p.cliente} acepta: hoy a las ${fmtH(h)}. Va a la cola.`,'bien')}
+  else{p.estado='rechazado';R.st.rechazados++;toast(`🙅 ${p.cliente} no puede esperar hasta las ${fmtH(h)} y busca otra planta.`,'mal')}
+  pintarUI(true);
+}
 function posponer(id){
   const p=R.pedidos.find(q=>q.id===id);if(!p||p.estado!=='llamada')return;
   const hueco=huecoManana(p);
@@ -1340,7 +1355,7 @@ function estimarFijo(p){if(!p._est||R.min-p._estT>15){p._est=estimar(p);p._estT=
 const BANDEJA_MAX=3;
 function pintarBandeja(){
   const caja=$('jLlam');if(!caja)return;
-  const ll=R.enDia?R.pedidos.filter(p=>p.estado==='llamada'):[],vistas=ll.slice(0,BANDEJA_MAX),claves=new Set(vistas.map(p=>'b'+p.id));
+  const ll=R.enDia?R.pedidos.filter(p=>p.estado==='llamada'):[],vistas=ll.slice(0,BANDEJA_MAX),claves=new Set(vistas.map(p=>'b'+p.id+(p.preguntar?'p':'')));
   // reto de bombeo: arriba del todo, fijo hasta que lo juegas o pasa el momento
   if(R.reto&&(!R.enDia||R.min>R.reto.expira||(R.reto.tipo!=='pala'&&!R.camiones.some(c=>c.id===R.reto.cid&&c.estado==='descargando'))))R.reto=null;
   if(R.reto){claves.add('reto');let el=caja.querySelector('[data-k="reto"]');const p=R.pedidos.find(q=>q.id===R.reto.pid),c=R.camiones.find(x=>x.id===R.reto.cid),s=c&&choferDe(c);
@@ -1350,9 +1365,10 @@ function pintarBandeja(){
       else el.innerHTML=`<div class="tx">🎮 <b>${esc(s?s.nombre:'El chófer')}</b> te pide ayuda con la bomba en ${esc(p?p.cliente:'la obra')}<small>${{suelo:'Losa',muro:'Muro',pilares:'Pilares',zapatas:'Zapatas',escalera:'Escalera',piscina:'Piscina'}[R.reto.modo]} · ${['fácil','normal','difícil'][R.reto.dif-1]} · propina si sale bien</small></div><button class="ok" data-acc="jugarReto">Coger el mando</button><button data-acc="noReto" title="Que lo haga el bombista">✕</button>`;
       caja.insertBefore(el,caja.firstChild)}}
   for(const el of [...caja.children])if(!claves.has(el.dataset.k)&&el.dataset.k!=='mas')el.remove();
-  vistas.forEach((p,i)=>{let el=caja.querySelector(`[data-k="b${p.id}"]`);
-    if(!el){el=document.createElement('div');el.className='ll';el.dataset.k='b'+p.id;
-      el.innerHTML=`<div class="tx" data-acc="verLlamada" data-id="${p.id}" style="cursor:pointer">${p.falta?'⚠️':'📞'} <b>${esc(p.cliente)}</b>${estTxt(p.cliente)} · ${p.falta?'¡faltan ':''}${p.m3} ${ud(p)}${p.falta?'!':''} ${esAsf(p)?'asfalto':p.tipo}<small></small></div><button class="ok" data-acc="aceptar" data-id="${p.id}">Aceptar</button><button data-acc="pre-rechazar" data-id="${p.id}" title="Rechazar o proponer mañana">✕</button>`;
+  vistas.forEach((p,i)=>{const kk='b'+p.id+(p.preguntar?'p':'');let el=caja.querySelector(`[data-k="${kk}"]`);
+    if(!el){el=document.createElement('div');el.className='ll'+(p.preguntar?' preg':'');el.dataset.k=kk;
+      if(p.preguntar){const hh=huecoHoy(p),hm=huecoManana(p);el.innerHTML=`<div class="tx">❓ <b>${esc(p.cliente)}</b>: ¿qué le ofrecemos?<small></small></div><div class="opc">${hh!==null?`<button class="ok" data-acc="hoyTarde" data-id="${p.id}">⏳ Hoy ${fmtH(hh)}</button>`:''}${hm!==null?`<button class="ok" data-acc="posponer" data-id="${p.id}">📅 Mañana ${fmtH(hm)}</button>`:''}<button data-acc="rechazar" data-id="${p.id}">Rechazar</button><button data-acc="noPreguntar" data-id="${p.id}" title="Volver">↩</button></div>`}
+      else el.innerHTML=`<div class="tx" data-acc="verLlamada" data-id="${p.id}" style="cursor:pointer">${p.falta?'⚠️':'📞'} <b>${esc(p.cliente)}</b>${estTxt(p.cliente)} · ${p.falta?'¡faltan ':''}${p.m3} ${ud(p)}${p.falta?'!':''} ${esAsf(p)?'asfalto':p.tipo}<small></small></div><button class="ok" data-acc="aceptar" data-id="${p.id}">Aceptar</button><button data-acc="pre-rechazar" data-id="${p.id}" title="Rechazar, ponerla más tarde o pasarla a mañana">✕</button>`;
       const sig=caja.children[i+(R.reto?1:0)];caja.insertBefore(el,sig||null)}
     const queda=Math.max(0,Math.round(p.expira-R.min)),sm=el.querySelector('small'),e=estimarFijo(p);
     const t=`${p.pueblo} · para las ${fmtH(p.hora)} · ${e.beneficio>=0?'+':''}${fmtE(e.beneficio)} · cuelga en ${queda} min`;
@@ -1383,7 +1399,7 @@ function pintarUI(forzar){
   const nAv=Object.values(J.maq).filter(m=>m.averia).length;$('jNAv').textContent=nAv?nAv:'';
   pintarBandeja();
   if(!forzar&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#jCuerpo'))return;
-  let h='';
+  let h=`<div class="desc">${{llamadas:'📞 Llamadas de obra, obras de hoy, mercado y licitaciones',flota:'🚚 Tus camiones: dónde están, carga, estado e ITV',planta:'🏭 La planta: tolvas, cemento, áridos, mejoras y laboratorio',taller:'🔧 Averías, mantenimiento y mecánicos',personal:'👷 Tu gente: ánimo, cursos, sueldos y contratar'}[pestana]||''}</div>`;
   if(pestana==='llamadas'){
     const ll=R.pedidos.filter(p=>p.estado==='llamada');
     if(!ll.length)h+=`<div class="vacio">${R.enDia?(R.min<ULT_LLAMADA?'Esperando llamadas de obra…':'Ya no entran más llamadas hoy.'):'Jornada cerrada.'}</div>`;
@@ -1394,9 +1410,9 @@ function pintarUI(forzar){
       ${p.contra?`<div class="s neg">⚔️ ${p.contra.r} le ofrece ${p.contra.precio} €/m³. Si no igualas, se va con ellos.</div><div class="bt"><button class="jb ok" data-acc="igualar" data-id="${p.id}">Igualar a ${p.contra.precio} €/m³</button></div>`:''}
       <div class="s espera">Cuelga a las ${fmtH(p.expira)}</div>
       <div class="bt"><button class="jb ok" data-acc="aceptar" data-id="${p.id}">Aceptar</button>${rolCon('oficina','negociacion')?`<button class="jb" data-acc="regatear" data-id="${p.id}" ${p.regateado?'disabled':''}>${p.regateado?'Regateado':'🤝 Regatear'}</button>`:''}<button class="jb" data-acc="pre-rechazar" data-id="${p.id}">Rechazar</button></div>
-      ${p.preguntar?(()=>{const hu=huecoManana(p);return hu===null?`<div class="peticion">Mañana ya está completo: no hay hueco libre.<div><button class="jb" data-acc="rechazar" data-id="${p.id}">Rechazar</button></div></div>`
+      ${p.preguntar?(()=>{const hu=huecoManana(p),hh=huecoHoy(p),bh=hh!==null?`<button class="jb ok" data-acc="hoyTarde" data-id="${p.id}">⏳ Ponerla en cola hoy ${fmtH(hh)}</button>`:'';return hu===null?`<div class="peticion">Mañana ya está completo.${hh!==null?' Se puede servir hoy más tarde.':''}<div>${bh}<button class="jb" data-acc="rechazar" data-id="${p.id}">Rechazar</button></div></div>`
         :`<div class="peticion">¿Le ofrecemos servirlo <b>mañana a las ${fmtH(hu)}</b>?${hu===HORA_TEMPRANO?' Ese día se entra antes para que los camiones salgan temprano.':''}
-        <div><button class="jb ok" data-acc="posponer" data-id="${p.id}">📅 Ofrecer mañana ${fmtH(hu)}</button><button class="jb" data-acc="rechazar" data-id="${p.id}">Rechazar del todo</button></div></div>`})():''}</div>`}
+        <div>${bh}<button class="jb ok" data-acc="posponer" data-id="${p.id}">📅 Ofrecer mañana ${fmtH(hu)}</button><button class="jb" data-acc="rechazar" data-id="${p.id}">Rechazar del todo</button></div></div>`})():''}</div>`}
     if(J.aplazados.length)h+=`<h5>Programadas para mañana</h5>${J.aplazados.slice().sort((a,b)=>(a.hora||420)-(b.hora||420)).map(a=>`<div class="card mini"><div class="t">📅 ${fmtH(a.hora||HORA_TEMPRANO)} · ${esc(a.cliente)} <small>${esc(a.pueblo)}</small></div><div class="s">${a.m3} ${a.mat==='asfalto'?'t':'m³'} ${a.tipo} · ${a.precio} €/${a.mat==='asfalto'?'t':'m³'}</div></div>`).join('')}`;
     // Mercado
     {const q=cuotas(),fila=(k,n,col)=>`<div class="s">${n} <b>${Math.round(q[k]*100)} %</b></div>${barra(q[k],1,col)}`;
@@ -1562,6 +1578,8 @@ function onAccion(e){
   else if(a==='rechazar')rechazar(+el.dataset.id);
   else if(a==='pre-rechazar')preguntarRechazo(+el.dataset.id);
   else if(a==='posponer')posponer(+el.dataset.id);
+  else if(a==='hoyTarde')ponerHoyTarde(+el.dataset.id);
+  else if(a==='noPreguntar'){const p=R.pedidos.find(q=>q.id===+el.dataset.id);if(p)p.preguntar=false;pintarUI(true)}
   else if(a==='factoring')adelantarCobros();
   else if(a==='cemento')pedirCemento(false);
   else if(a==='autocem'){J.autoCemento=el.checked;guardar()}
@@ -1773,7 +1791,7 @@ function iniciarJuego(){
     if(!accionFicha(el.dataset.acc,el))onAccion(e);
     setTimeout(()=>{if($('ficha').style.display!=='none'&&window.__fichaO&&window.__fichaO.tipo.startsWith('j-'))ficha(window.__fichaO)},0)});
   setInterval(()=>{const F=$('ficha');if(F.style.display!=='none'&&window.__fichaO&&window.__fichaO.tipo.startsWith('j-')&&!F.matches(':hover'))ficha(window.__fichaO)},1500);
-  $('jPlegar').onclick=()=>$('jPanel').classList.toggle('plegado');
+  $('jPlegar').onclick=()=>{const p=$('jPanel').classList.toggle('plegado');$('jPlegar').textContent=p?'▴':'▾'};
   addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();ponerVel(R&&R.vel?0:1)}});
   const guardada=cargar();
   J=guardada||migrar(partidaNueva());

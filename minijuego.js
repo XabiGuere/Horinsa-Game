@@ -529,8 +529,8 @@ function iniciar(op, res){
       let jx = S.joy.x, jy = S.joy.y; const T = S.teclas;
       if (T.has('a') || T.has('arrowleft')) jx = -1; if (T.has('d') || T.has('arrowright')) jx = 1; if (T.has('w') || T.has('arrowup')) jy = -1; if (T.has('s') || T.has('arrowdown')) jy = 1;
       const fw = new THREE.Vector3(); camera.getWorldDirection(fw); fw.y = 0; fw.normalize(); const rt = new THREE.Vector3(-fw.z, 0, fw.x);
-      const vmax = 2.2, objetivo = rt.multiplyScalar(jx * vmax).addScaledVector(fw, -jy * vmax);
-      vE.lerp(objetivo, Math.min(1, dt * 2.6));                                // la pluma tiene inercia
+      const jl = Math.min(1, Math.hypot(jx, jy)), kc = jl < .08 ? 0 : (jl * jl * .6 + jl * .4) / Math.max(jl, 1e-6), vmax = 2.2 * kc, objetivo = rt.multiplyScalar(jx * vmax).addScaledVector(fw, -jy * vmax);   // curva suave: poco joystick = movimiento fino
+      vE.lerp(objetivo, Math.min(1, dt * 4.5));                                // la pluma tiene inercia
       E.addScaledVector(vE, dt); E.x = Math.max(-lim[0], Math.min(lim[0], E.x)); E.z = Math.max(-lim[1], Math.min(lim[1], E.z));
       // péndulo de la manguera
       const rw = racha(S.t), w2 = 9.8 / balanceo.len; let ax = (E.x - H.x) * w2 - vH.x * balanceo.amort + (vto ? Math.cos(vto.a) * rw * .15 : 0), az = (E.z - H.z) * w2 - vH.z * balanceo.amort + (vto ? Math.sin(vto.a) * rw * .15 : 0);

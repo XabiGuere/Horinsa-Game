@@ -85,10 +85,11 @@ canvas.marcando{cursor:crosshair}
 #jPanel{position:fixed;right:14px;top:112px;bottom:14px;width:330px;z-index:6;background:var(--panel);border:1px solid var(--borde);border-radius:12px;display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 #jPanel.plegado{bottom:auto}#jPanel.plegado #jCuerpo{display:none}
 #jTabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--borde)}
-#jTabs button{flex:1;height:32px;border:none;border-radius:7px;background:none;color:var(--sub);font-size:12.5px;font-weight:700;cursor:pointer;position:relative}
-#jTabs button.on{background:#2a323c;color:var(--txt)}
+#jTabs button{flex:1;min-width:0;height:44px;border:none;border-radius:8px;background:none;color:var(--sub);font-size:11px;font-weight:700;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;padding:0 2px}#jTabs button i{font-style:normal;font-size:17px;line-height:1;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.desc{font-size:11.5px;color:var(--sub);background:#151b21;border:1px solid var(--borde);border-radius:8px;padding:5px 8px;margin-bottom:8px}
+#jTabs button.on{background:#2a323c;color:var(--txt);box-shadow:inset 0 -3px 0 var(--rojo)}
 #jTabs button.aviso::after{content:'';position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:#ff5a4f}
-#jNLl,#jNAv{background:#ff5a4f;color:#fff;border-radius:9px;padding:0 5px;font-size:11px;margin-left:3px}#jNLl:empty,#jNAv:empty{display:none}
+#jNLl,#jNAv{position:absolute;top:2px;right:calc(50% - 22px);background:#ff5a4f;color:#fff;border-radius:9px;padding:0 5px;font-size:10px;line-height:15px}#jNLl:empty,#jNAv:empty{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip2{background:#243447;border:1px solid #35506d;color:#bfe0ff;border-radius:6px;padding:1px 6px;font-size:11px}
 .curso{background:#151b21;border:1px solid var(--borde);border-radius:8px;padding:8px;margin-top:8px}.curso .t{font-size:13px}
 #jPlegar{width:30px;flex:none!important}
@@ -126,12 +127,13 @@ canvas.marcando{cursor:crosshair}
 #jLlam .ll{background:rgba(16,20,26,.95);border:1px solid rgba(246,201,69,.5);border-left:4px solid #f6c945;border-radius:9px;padding:6px 8px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;gap:6px}
 #jLlam .ll .tx{flex:1;min-width:0;line-height:1.25}#jLlam .ll .tx b{color:#fff}#jLlam .ll small{display:block;color:#9aa6b2;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #jLlam .ll small.prisa{color:#ff8a80}#jLlam .ll button{border:0;border-radius:6px;padding:6px 9px;font-weight:700;font-size:12px;cursor:pointer;background:#2e3a46;color:#fff}#jLlam .ll button.ok{background:#2e9e4f}
+#jLlam .ll.preg{flex-wrap:wrap;border-left-color:#5ab0ff;border-color:rgba(90,176,255,.5)}#jLlam .ll .opc{display:flex;gap:5px;flex-wrap:wrap;width:100%}
 #jLlam .mas{font-size:11.5px;color:#cfd8e0;background:rgba(16,20,26,.85);border-radius:7px;padding:3px 8px;align-self:flex-start;cursor:pointer}
 #toasts{position:fixed;left:50%;transform:translateX(-50%);top:108px;z-index:25;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none;width:min(440px,calc(100% - 28px))}
 .toast{background:rgba(16,20,26,.92);border:1px solid var(--borde);border-left:4px solid #5aa9e6;border-radius:8px;padding:6px 10px;font-size:12.5px;transition:opacity .6s;box-shadow:0 4px 14px rgba(0,0,0,.3);animation:tEntra .3s ease}
 @keyframes tEntra{from{opacity:0;transform:translateY(-6px)}}
 .toast.bien{border-left-color:#3fae5a}.toast.mal{border-left-color:#ff5a4f}
-@media (max-width:600px){#hud{left:6px;right:6px;transform:none;justify-content:space-between;gap:4px;padding:3px 4px 3px 10px;border-radius:12px}
+@media (max-width:600px){#hud{left:6px;right:6px;transform:none;justify-content:center;flex-wrap:wrap;row-gap:4px;gap:6px;padding:4px 6px;border-radius:12px}#jLlam,#toasts{top:128px!important}#zoombox{top:auto}
   #hud #jHora{font-size:16px}#jVel{gap:2px}#jVel button{min-width:30px;height:28px;padding:0 4px;font-size:11.5px}#jRep{display:none}#jNivel{margin-right:0}
   .marca small{display:none}#top{gap:8px;padding:0 10px}#bModo{padding:0 8px;font-size:12px}#zoombox .btn{width:38px;height:38px}#credito{font-size:8.5px}}
 @media (max-width:900px){#zoombox{right:14px;top:auto;bottom:calc(42% + 20px)}#jPanel{left:10px;right:10px;width:auto;top:auto;bottom:10px;height:42%}#jPanel.plegado{height:auto;bottom:10px}#capas{display:none}#escala{display:none}#hud{top:58px;gap:8px;padding:4px 6px 4px 12px;font-size:12px}#hud #jFecha,#hud #jEstado{display:none}#bMarcar{font-size:0;padding:0 10px}#bMarcar::before{content:'📍';font-size:15px}#toasts{top:104px;left:10px;transform:none;width:calc(100% - 70px);align-items:flex-start}}
@@ -166,7 +168,7 @@ canvas.marcando{cursor:crosshair}
 <div id="zoombox">
   <button class="btn" id="zin" title="Acercar">+</button>
   <button class="btn" id="zout" title="Alejar">−</button>
-  <button class="btn" id="zhome" title="Ver toda la isla">⌂</button>
+  <button class="btn" id="zhome" title="Ir a la planta">⌂</button>
   <button class="btn solo3d" id="rIzq" title="Girar a la izquierda">⟲</button>
   <button class="btn solo3d" id="rDer" title="Girar a la derecha">⟳</button>
   <button class="btn solo3d" id="rInc" title="Inclinar / vista cenital">◩</button>
@@ -196,7 +198,7 @@ canvas.marcando{cursor:crosshair}
   <span id="jCaja">—</span><span id="jRep">★ 50</span><span id="jNivel">Nv 1</span><button id="jObjB" title="Objetivos del día y de la semana">🎯</button>
 </div>
 <div id="jPanel">
-  <div id="jTabs"><button data-t="llamadas" class="on" id="jTabLl">Obras<span id="jNLl"></span></button><button data-t="flota">Flota</button><button data-t="planta">Planta</button><button data-t="taller" id="jTabTa">Taller<span id="jNAv"></span></button><button data-t="personal">Equipo</button><button id="jPlegar" title="Plegar">▾</button></div>
+  <div id="jTabs"><button data-t="llamadas" class="on" id="jTabLl" title="Llamadas, obras de hoy y mercado"><i>📞</i>Obras<span id="jNLl"></span></button><button data-t="flota" title="Camiones"><i>🚚</i>Flota</button><button data-t="planta" title="Tolvas, materiales y mejoras"><i>🏭</i>Planta</button><button data-t="taller" id="jTabTa" title="Averías y mantenimiento"><i>🔧</i>Taller<span id="jNAv"></span></button><button data-t="personal" title="Personal, cursos y sueldos"><i>👷</i>Equipo</button><button id="jPlegar" title="Plegar / desplegar el panel">▾</button></div>
   <div id="jCuerpo"></div>
 </div>
 <div id="jModal"><div id="jModalCaja"></div></div>
@@ -603,6 +605,12 @@ function generarEdificiosOSM(){
   const rng=rngOf(2024),occ=new Set(),C=.012,key=(x,y)=>Math.round(x/C)+','+Math.round(y/C);
   for(const r of CARRETERAS){if(r.t==='pista')continue;for(let i=1;i<r.k.length;i++){const a=r.k[i-1],b=r.k[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(L/.006);
     for(let s=0;s<=n;s++)occ.add(key(a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n))}}
+  // rejilla con todos los tramos de vía (rotondas incluidas) para que ninguna casa pise una carretera
+  const HW={auto:.011,prin:.007,sec:.0045,calle:.00375,pista:.003},KW=1.5,GC=.03,rej=new Map();
+  for(const r of CARRETERAS){const hw=(HW[r.t]||.004)*KW;for(let i=1;i<r.k.length;i++){const a=r.k[i-1],b=r.k[i],sg={a,b,hw};
+    for(let gx=Math.floor((Math.min(a[0],b[0])-.03)/GC);gx<=Math.floor((Math.max(a[0],b[0])+.03)/GC);gx++)for(let gy=Math.floor((Math.min(a[1],b[1])-.03)/GC);gy<=Math.floor((Math.max(a[1],b[1])+.03)/GC);gy++){const k=gx+'|'+gy;if(!rej.has(k))rej.set(k,[]);rej.get(k).push(sg)}}}
+  const dSeg=(x,y,s)=>{const ax=s.a[0],ay=s.a[1],bx=s.b[0]-ax,by=s.b[1]-ay,L2=bx*bx+by*by||1e-12;let t=((x-ax)*bx+(y-ay)*by)/L2;t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-bx*t,y-ay-by*t)};
+  const libre=(x,y,rad)=>{const gx=Math.floor(x/GC),gy=Math.floor(y/GC);for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){const l=rej.get((gx+u)+'|'+(gy+v));if(l)for(const sg of l)if(dSeg(x,y,sg)<sg.hw+rad)return false}return true};
   for(const r of CARRETERAS){
     const calle=r.t==='calle';if(!calle&&r.t!=='sec'&&r.t!=='prin')continue;
     for(let i=1;i<r.k.length;i++){
@@ -613,11 +621,15 @@ function generarEdificiosOSM(){
         const turis=t&&t[3]==='turis';
         for(const lado of[-1,1]){
           if(rng()<.14)continue;                                  // solares vacíos
-          const hotel=turis&&rng()<.12,off=hotel?.032:.0125+rng()*.003,X=x-dy*off*lado,Y=y+dx*off*lado;
+          const hotel=turis&&rng()<.12,w=hotel?.036+rng()*.02:.010+rng()*.006,h=hotel?.02+rng()*.012:.009+rng()*.005;
+          const off=(HW[r.t]||.004)*KW+h/2+(hotel?.004:.0015+rng()*.002),X=x-dy*off*lado,Y=y+dx*off*lado;
           const k=key(X,Y);if(occ.has(k))continue;
+          // ni el centro ni las esquinas pueden caer sobre ninguna vía (la suya ni las de alrededor)
+          {const ca=Math.cos(ang),sa=Math.sin(ang);let ok=libre(X,Y,h/2*.95);
+            for(const[u2,v2]of[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]])if(ok&&!libre(X+u2*ca-v2*sa,Y+u2*sa+v2*ca,.0006))ok=false;if(!ok)continue}
           const[px,py]=toPix(X,Y);if(!(LAND[Math.round(py)*TW+Math.round(px)]>=230))continue;
           occ.add(k);if(hotel)for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)occ.add((Math.round(X/C)+u)+','+(Math.round(Y/C)+v));
-          const w=hotel?.036+rng()*.02:.010+rng()*.006,h=hotel?.02+rng()*.012:.009+rng()*.005,ca=Math.cos(ang),sa=Math.sin(ang);
+          const ca=Math.cos(ang),sa=Math.sin(ang);
           const bld={x:X,y:Y,w,h,a:ang,pool:hotel,c:rng()};
           bld.k=[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([u2,v2])=>[X+u2*ca-v2*sa,Y+u2*sa+v2*ca]);
           EDIFICIOS.push(bld);const ck=Math.floor(X/CELDA)+'|'+Math.floor(Y/CELDA);if(!CELDAS.has(ck))CELDAS.set(ck,[]);CELDAS.get(ck).push(bld);

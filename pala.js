@@ -6,6 +6,7 @@
 //  window.abrirPala({ dif, palista, alTerminar }) → Promise
 // =====================================================================
 import * as THREE from 'three';
+import { mandoCamara } from './camiones3d.js';
 
 const CSS = `
 #plCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;color:#fff}
@@ -155,7 +156,7 @@ function iniciar(op, res){
     et.position.set(x - tw / 2 - .12, 4.6, z); et.rotation.y = -Math.PI / 2; scene.add(et);
     // rampa/tope de hormigón delante de la tolva (la pala no puede meterse debajo)
     caja(scene, .8, .7, tw, std(0xb5b3ad, { roughness: .95 }), x - tw / 2 - .7, .35, z);
-    tolvas.push({ k, x, z, w: tw, t: 0, mal: 0, lleno, borde, meta: CAZO });
+    tolvas.push({ k, x, z, w: tw, t: 0, mal: 0, lleno, borde, meta: CAZO * .8 });
   }
   // cinta colectora bajo las tolvas y torre al fondo (decorado)
   caja(scene, 2, .6, nT * 6.6 + 3, std(0x26292c), 2, .6, 0);
@@ -186,7 +187,7 @@ function iniciar(op, res){
     <div id="plCam"><button data-cam="izq">⟲</button><button data-cam="der">⟳</button><button data-cam="alto">📷</button></div>
     <div id="plPanel"><div class="caja"><h3>🚜 ¡Coge la pala!</h3>
       <p>${esc(op.palista || 'El palista')} tiene que salir y te deja la pala: hay que llenar las tolvas antes de que se quede sin áridos la planta. Tienes <b>${[120, 105, 90][dif - 1]} segundos</b>. Una flecha amarilla te marca siempre adónde ir.</p>
-      <p>🕹️ <b>Joystick</b> (o WASD): adelante, atrás y girar. Métete de frente en el acopio con el <b>brazo abajo</b>: el cazo se llena al tocar el montón.</p>
+      <p>🕹️ <b>Joystick</b> (o WASD): empújalo <b>hacia donde quieras ir en la pantalla</b> y la pala gira y va hacia allí; hacia ti, marcha atrás. Métete de frente en el acopio con el <b>brazo abajo</b>: el cazo se llena al tocar el montón.</p>
       <p>⬆ <b>SUBIR BRAZO</b> (R) hasta arriba, acércate de frente a la tolva de <b>ese mismo material</b> (su borde se pone <b style="color:#5fe07a">verde</b>) y pulsa <b>🪣 VOLCAR PALA</b> (espacio). ⬇ <b>BAJAR BRAZO</b> (F) para volver a cargar.</p>
       <p>⚠️ No mezcles materiales, no choques y no gires a toda velocidad con el brazo arriba.</p>
       <button id="plEmpezar">¡Arrancar!</button></div></div>`);
@@ -242,16 +243,17 @@ function iniciar(op, res){
     const sube = B.sub || T.has('r'), baja = B.baj || T.has('f'), volcar = B.vol || T.has(' ');
     // motor y dirección articulada
     // con el brazo arriba y cargada va más despacio (así no vuelca nunca)
-    const objetivo = -jy * (jy < 0 ? 8 : 5.5) * (st.brazo > .5 && st.carga > 0 ? .8 : 1);
-    st.v += Math.max(-8 * dt, Math.min(8 * dt, objetivo - st.v)); if (Math.abs(jy) < .05) st.v *= Math.max(0, 1 - dt * 3);
-    st.dir += (jx * .7 - st.dir) * Math.min(1, dt * 5);
-    // ayuda a la dirección: si no giras, la pala se encara sola hacia el acopio o la tolva que toca
-    { const ob = destino(); if (ob && Math.abs(jx) < .2 && st.v > .4){ const d = Math.hypot(ob.x - st.x, ob.z - st.z); if (d < 18 && d > 2){ let da = Math.atan2(ob.z - st.z, ob.x - st.x) - st.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < .9) st.a += da * Math.min(1, dt * 1.8); } } }
+    // mando "hacia donde apuntas" (según la cámara): la pala gira hacia allí y avanza; hacia atrás, marcha atrás
+    const lento = st.brazo > .5 && st.carga > 0 ? .8 : 1, mc = mandoCamara(st, jx, jy, camera, { vAd: 8 * lento, vAt: 5.5 * lento, maxDir: .7, dt, revMax: 1.2 });
+    st.v += Math.max(-8 * dt, Math.min(8 * dt, mc.v - st.v)); if (!mc.L) st.v *= Math.max(0, 1 - dt * 3);
+    st.dir += (mc.dir - st.dir) * Math.min(1, dt * 6);
+    // ayuda: si vas casi recto hacia el acopio o la tolva que toca, la pala se encara sola
+    { const ob = destino(); if (ob && mc.L && st.v > .4 && Math.abs(mc.diff) < .35){ const d = Math.hypot(ob.x - st.x, ob.z - st.z); if (d < 18 && d > 2){ let da = Math.atan2(ob.z - st.z, ob.x - st.x) - st.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < .9) st.a += da * Math.min(1, dt * 1.8); } } }
     const nx = st.x + Math.cos(st.a) * st.v * dt, nz = st.z + Math.sin(st.a) * st.v * dt, na = st.a + st.v / batalla * Math.tan(st.dir) * dt;
     // si ya está metida en algo (p. ej. al bajar el brazo pegada a la tolva) puede salir: solo bloquea lo que empeora
     const ya = choca(st.x, st.z, st.a), o = ya ? null : choca(nx, nz, na);
-    if (o){ if (Math.abs(st.v) > 3.2 && st.t - (st.ultGolpe || -9) > .8){ st.golpes++; st.ultGolpe = st.t; aviso('¡Golpe!'); S.sacudida = .25; ton(70, .3); if (o.cono){ o.cono.rotation.z = 1.4; o.cono.position.y = .2; } } st.v *= -.1; }
-    else { st.x = nx; st.z = nz; st.a = na; }
+    if (o){ if (Math.abs(st.v) > 3.2 && st.t - (st.ultGolpe || -9) > .8){ st.golpes++; st.ultGolpe = st.t; aviso('¡Golpe!'); S.sacudida = .25; ton(70, .3); if (o.cono){ o.cono.rotation.z = 1.4; o.cono.position.y = .2; } } st.v *= -.1; st.bloq = (st.bloq || 0) + dt; if (st.bloq > .35 && Math.hypot(jx, jy) > .3 && !(st.maniobra > 0)){ st.maniobra = 1.1; st.marchaM = st.marcha || 1; st.bloq = 0; } }
+    else { st.x = nx; st.z = nz; st.a = na; st.bloq = 0; }
     // brazo y cazo
     // VOLCAR también sube el brazo solo: basta con acercarse a la tolva y pulsarlo
     if (sube) st.brazo = Math.min(1, st.brazo + dt * 1.5); if (baja) st.brazo = Math.max(0, st.brazo - dt * 1.8);
@@ -268,18 +270,23 @@ function iniciar(op, res){
       const empuja = st.v > .05 || S.joy.y < -.2 || S.teclas.has('w') || S.teclas.has('arrowup');
       for (const a of acopios){ const d = Math.hypot(px - a.x, pz - a.z); if (d < a.r * 1.05 && (empuja || st.cargando)){
         if (st.mat && st.mat !== a.k && st.carga > .2){ if (!st.avisoMez){ st.avisoMez = true; aviso('Ya llevas otro material en el cazo'); setTimeout(() => st.avisoMez = false, 1500); } break; }
-        st.mat = a.k; st.carga = Math.min(CAZO, st.carga + dt * 5); st.cargando = true; a.t += dt * 5; if (Math.random() < .5) soltar(px, .3, pz, a.k, 1, 1); if (st.carga >= CAZO) ton(120, .12); break; } }
+        st.mat = a.k; st.carga = Math.min(CAZO, st.carga + dt * 5); st.cargando = true; st.llenar = true; a.t += dt * 5; if (Math.random() < .5) soltar(px, .3, pz, a.k, 1, 1); if (st.carga >= CAZO) ton(120, .12); break; } }
     } else st.cargando = false;
+    // en cuanto el cazo toca el acopio se llena entero aunque te retires o subas el brazo (una pasada = una tolva)
+    if (st.llenar && !st.cargando && st.mat){ st.carga = Math.min(CAZO, st.carga + dt * 5); }
+    if (st.carga >= CAZO && st.llenar){ st.llenar = false; ton(120, .12); }
     // volcar: con el brazo arriba encima de una tolva cae dentro; si el brazo está bajo junto a la tolva, no vuelca (solo avisa)
     if (st.cazo > .6 && st.carga > 0){
-      const tv = tolvaCerca(px, pz);
+      const tv = tolvaCerca(px, pz), acD = !tv && acopios.find(a => Math.hypot(px - a.x, pz - a.z) < a.r * 1.15);
+      if (acD){ const v = Math.min(st.carga, dt * 8); st.carga -= v; st.llenar = false; soltar(px, .6 + st.brazo * 3, pz, st.mat, 1, 0); if (!st.avisoDev){ st.avisoDev = true; aviso('↩ Devuelto al acopio (sin penalizar)'); setTimeout(() => st.avisoDev = false, 1500); } if (st.carga <= 0){ st.carga = 0; st.mat = null; } }
+      else 
       if (tv && st.brazo < .6){ if (!st.avisoDer){ st.avisoDer = true; aviso('⬆ Sube el brazo antes de volcar en la tolva'); setTimeout(() => st.avisoDer = false, 1500); } }
       else if (tv || st.brazo >= .3){
         const v = Math.min(st.carga, dt * 8); st.carga -= v;
         if (tv){ tv.t += v; if (tv.k !== st.mat){ tv.mal += v; st.mezclas += v; if (!st.avisoMal){ st.avisoMal = true; aviso(`❌ ¡${MAT[st.mat].n} en la tolva de ${MAT[tv.k].n}!`); setTimeout(() => st.avisoMal = false, 1600); } } else st.entregado += v;
           soltar(Math.max(px, tv.x - tv.w / 2 + .6), 4.2, tv.z + (pz - tv.z) * .5, st.mat, 2, -1); }
         else { st.derramado += v; soltar(px, .9 + st.brazo * 3, pz, st.mat, 2, 0); if (!st.avisoDer){ st.avisoDer = true; aviso('Lo estás tirando al suelo'); setTimeout(() => st.avisoDer = false, 1500); } }
-        if (st.carga <= 0){ st.carga = 0; st.mat = null; ton(180, .15); }
+        if (st.carga <= 0){ st.carga = 0; st.mat = null; st.llenar = false; ton(180, .15); }
       }
     }
     // partículas
@@ -323,7 +330,7 @@ function iniciar(op, res){
     // siguiente paso, para que siempre se sepa qué hacer
     { const [px, pz] = puntaCazo(), cerca = tolvaCerca(px, pz), pend = pendientes();
       let m; if (st.carga <= .05) m = st.brazo > .3 ? '⬇ Baja el brazo y métete en un acopio' : (pend.length ? `1 · Ve al acopio de ${MAT[pend[0].k].n} con el brazo abajo` : '¡Tolvas llenas! Pulsa Terminar');
-      else if (st.cargando && st.carga < CAZO - .05) m = '⏳ Llenando el cazo… sigue empujando';
+      else if (st.llenar) m = '⏳ Llenando el cazo…';
       else if (st.brazo < .6) m = '2 · ⬆ Sube el brazo';
       else if (!cerca) m = `3 · Acércate de frente a la tolva de ${MAT[st.mat].n}`;
       else m = cerca.k === st.mat ? '4 · 🪣 ¡Pulsa VOLCAR PALA!' : `❌ Esta tolva es de ${MAT[cerca.k].n}`;
