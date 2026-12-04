@@ -115,13 +115,20 @@ function cielo(scene){
 }
 function persona(par, M, x, z, yaw, casco = 0xffffff){
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; par.add(g);
-  const pL = caja(g, .17, .85, .2, M.vaquero, -.11, .43, 0), pR = caja(g, .17, .85, .2, M.vaquero, .11, .43, 0);
-  const t = caja(g, .48, .6, .28, M.chaleco, 0, 1.16, 0);
-  caja(g, .5, .06, .3, new THREE.MeshStandardMaterial({ color: 0xf0f0f0, emissive: 0x666666 }), 0, 1.3, 0);
-  const cab = new THREE.Mesh(new THREE.SphereGeometry(.13, 12, 10), M.piel); cab.position.set(0, 1.62, 0); g.add(cab);
-  const ca = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: casco, roughness: .35 })); ca.position.set(0, 1.66, 0); g.add(ca);
-  const bL = new THREE.Group(), bR = new THREE.Group(); bL.position.set(-.31, 1.42, 0); bR.position.set(.31, 1.42, 0); g.add(bL, bR);
-  caja(bL, .12, .58, .12, M.chaleco, 0, -.29, 0); caja(bR, .12, .58, .12, M.chaleco, 0, -.29, 0);
+  const malla = (geo, m, p, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
+  const bota = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: .8 });
+  const pierna = new THREE.CapsuleGeometry(.085, .68, 4, 10);
+  const pL = malla(pierna, M.vaquero, g, -.11, .47, 0), pR = malla(pierna, M.vaquero, g, .11, .47, 0);
+  for (const x of [-.11, .11]) malla(new THREE.BoxGeometry(.15, .11, .28), bota, g, x, .055, .04);
+  const t = malla(new THREE.CylinderGeometry(.25, .2, .6, 14).scale(1, 1, .62), M.chaleco, g, 0, 1.16, 0);
+  malla(new THREE.CylinderGeometry(.252, .235, .06, 14).scale(1, 1, .66), new THREE.MeshStandardMaterial({ color: 0xf0f0f0, emissive: 0x666666 }), g, 0, 1.3, 0);
+  malla(new THREE.CylinderGeometry(.055, .065, .1, 8), M.piel, g, 0, 1.5, 0);           // cuello
+  const cab = malla(new THREE.SphereGeometry(.13, 16, 12).scale(.95, 1.08, 1), M.piel, g, 0, 1.63, 0);
+  malla(new THREE.SphereGeometry(.024, 6, 4), M.piel, g, 0, 1.62, .125);                 // nariz
+  const ca = malla(new THREE.SphereGeometry(.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: casco, roughness: .35 }), g, 0, 1.67, 0);
+  malla(new THREE.CylinderGeometry(.185, .185, .02, 16).scale(1, 1, 1.12), ca.material, g, 0, 1.675, .02);   // ala del casco
+  const bL = new THREE.Group(), bR = new THREE.Group(); bL.position.set(-.29, 1.42, 0); bR.position.set(.29, 1.42, 0); g.add(bL, bR);
+  for (const b of [bL, bR]){ malla(new THREE.CapsuleGeometry(.06, .44, 4, 8), M.chaleco, b, 0, -.29, 0); malla(new THREE.SphereGeometry(.058, 8, 6).scale(.85, 1.1, .7), M.piel, b, 0, -.62, 0); }
   return { g, bL, bR, pL, pR, t };
 }
 function casa(par, M, x, z, w, d, h, rot){

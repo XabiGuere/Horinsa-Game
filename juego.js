@@ -9,7 +9,7 @@ const MIN_POR_SEG = 2;                 // minutos de juego por segundo real a ×
 // La jornada normal es 07:30-15:30; si hay obras a las 07:00, ese día se entra antes
 let INICIO = 7*60+30, FIN = 15*60+30, CORTE = 19*60+30, ULT_LLAMADA = 14*60;
 const HORA_TEMPRANO = 7*60;
-const PRECIO = { cemento:130, aridoAlquilada:9, aridoPropia:3, gasoil:.45, cisterna:25, tolva:18000, acopios:25000, cantera:250000, hormigonera:95000 };
+const PRECIO = { cemento:130, aridoAlquilada:9, aridoPropia:3, gasoil:.45, cisterna:25, tolva:18000, acopios:25000, cantera:250000, hormigonera:72000 };
 const CAP = { hormigonera:8, banera:25, cisterna:25, asfaltera:24 };
 const VELOC = { hormigonera:50, banera:50, cisterna:50, asfaltera:52 };   // km/h
 const TIPOS_H = { 'HM-20':{cem:.25,extra:0}, 'HA-25':{cem:.30,extra:6}, 'HA-30':{cem:.34,extra:12}, 'HA-35':{cem:.38,extra:22} };
@@ -77,7 +77,7 @@ function resultadosDelegaciones(eventos){
 const ASF = { cap:24, ritmo:120, betun:550, descargaMinT:.6, enfria:75, planta:250000, camion:85000, capBetun:60,
   tipos:{ 'AC16 surf':{bet:.052,extra:0}, 'AC22 bin':{bet:.045,extra:-5} } };
 const CLI_ASF = { nombres:['Cabildo · Carreteras','Ayto. de Arrecife · Vías y Obras','Ayto. de Tías · Asfaltado','Urbanización Las Coloradas','Polígono de Argana','Asfaltados del Rubicón (subcontrata)','Ayto. de Teguise · Caminos'],
-  obras:['Asfaltado de calles','Capa de rodadura','Bacheo de carretera','Aparcamiento nuevo','Camino rural','Rotonda nueva'], t:[48,216], precio:84 };
+  obras:['Asfaltado de calles','Capa de rodadura','Bacheo de carretera','Aparcamiento nuevo','Camino rural','Rotonda nueva'], t:[48,216], precio:100 };
 const NOMBRES = ['Airam','Jonay','Acoraida','Dácil','Benito','Chano','Nayra','Tito','Yurena','Echedey','Guacimara','Fefo','Mayte','Domingo'];
 
 // Cursos de formación: el trabajador falta esos días (pagados) y vuelve mejorado
@@ -432,11 +432,11 @@ function empezarDia(){
 /* ---------------------------- Llamadas ---------------------------- */
 const CLIENTES = {
   particular:{nombres:['Familia Cabrera','Sr. Betancort','Sra. Perdomo','Hnos. Curbelo','Sr. Umpiérrez','Sra. Hernández','Familia Morales','Sr. Tavío','Sra. Rodríguez','Familia Fajardo','Sr. Spínola','Sra. Ferrer'],
-    obras:['Losa de vivienda','Solera de garaje','Piscina','Ampliación de casa','Muro de contención','Aljibe','Cimientos de casa'],m3:[4,14],precio:96,tipos:['HM-20','HM-20','HA-25']},
+    obras:['Losa de vivienda','Solera de garaje','Piscina','Ampliación de casa','Muro de contención','Aljibe','Cimientos de casa'],m3:[4,14],precio:118,tipos:['HM-20','HM-20','HA-25']},
   constructora:{nombres:['Construcciones Teguise','Promociones Famara','Obras del Rubicón','Edificaciones Arrecife','Construcciones La Geria','Reformas Timanfaya'],
-    obras:['Edificio de viviendas','Nave industrial','Cimentación de bloque','Forjado','Muros de sótano'],m3:[16,40],precio:90,tipos:['HA-25','HA-30']},
+    obras:['Edificio de viviendas','Nave industrial','Cimentación de bloque','Forjado','Muros de sótano'],m3:[16,40],precio:110,tipos:['HA-25','HA-30']},
   hotel:{nombres:['Hotel Brisa Atlántica','Resort Malpaís','Aparthotel Los Hervideros','Hotel Charco Azul','Apartamentos Timple','Hotel Arenas del Rubicón'],
-    obras:['Ampliación de habitaciones','Reforma de piscinas','Forjado del nuevo bloque','Solárium nuevo','Cimientos del spa'],m3:[24,56],precio:88,tipos:['HA-25','HA-30']}
+    obras:['Ampliación de habitaciones','Reforma de piscinas','Forjado del nuevo bloque','Solárium nuevo','Cimientos del spa'],m3:[24,56],precio:108,tipos:['HA-25','HA-30']}
 };
 function puntoEnPueblo(t){
   const[cx,cy]=P(t[1],t[2]),ang=t[7]*Math.PI/180;
@@ -672,8 +672,8 @@ const CENTRO_ARRECIFE = P(28.963,-13.553);
 function horaPunta(x,y){const m=R.min;return((m>=450&&m<=555)||(m>=810&&m<=900))&&Math.hypot(x-CENTRO_ARRECIFE[0],y-CENTRO_ARRECIFE[1])<4.5}
 
 /* --------------------- Facturación y cobros (como en la vida real) --------------------- */
-const PLAZO_COBRO = { particular:0, hotel:20, constructora:40, publica:60, asfalto:40 };   // días laborables
-const MOROSO = { particular:.01, hotel:.02, constructora:.06, publica:0, asfalto:.03 };
+const PLAZO_COBRO = { particular:0, hotel:5, constructora:10, publica:15, asfalto:10 };   // días laborables
+const MOROSO = { particular:.01, hotel:.02, constructora:.04, publica:0, asfalto:.02 };
 function facturar(p,imp){
   R.st.ingresos+=imp;const pl=PLAZO_COBRO[p.clase]!==undefined?PLAZO_COBRO[p.clase]:30;
   if(pl===0){J.caja+=imp;R.st.cobrado=(R.st.cobrado||0)+imp;return}
@@ -773,7 +773,7 @@ function terminar(c){
   if((c.tipo==='hormigonera'||c.tipo==='asfaltera')&&c.estado==='descargando'){
     const p=c.ped;p.entregado+=c.carga;p.enCamino-=c.carga;const ing=c.carga*p.precio*(c.frio?.85:1);c.frio=false;facturar(p,ing);if(esAsf(p))R.st.t=(R.st.t||0)+c.carga;else R.st.m3+=c.carga;
     c.carga=0;c.ped=null;c.estado='vuelta';c.ruta=invertir(rutaDesdePlanta(p.x,p.y,p.n));liberarObra(p);
-    if(p.entregado>=p.m3){p.estado='servido';R.st.servidos++;const puntual=p.llegada<=p.hora+30;fidelidad(p,(puntual?1:.4)+(p.falta?1:0));faltaHormigon(p);J.rep=Math.min(100,J.rep+(puntual?2:.5));ganarXP(Math.round(p.m3*(esAsf(p)?.4:1))+(puntual?15:4)+(p.clase==='publica'?10:0));
+    if(p.entregado>=p.m3){p.estado='servido';R.st.servidos++;const puntual=p.llegada<=p.hora+30;fidelidad(p,(puntual?1:.4)+(p.falta?1:0));faltaHormigon(p);J.rep=Math.min(100,J.rep+(puntual?2:.5));ganarXP(Math.round(p.m3*(esAsf(p)?.6:1.5))+(puntual?25:6)+(p.clase==='publica'?10:0));
       toast(`🏁 Obra servida: ${p.cliente} · ${p.m3} ${ud(p)} · ${fmtE(p.m3*p.precio)}`,'bien')}
   } else if(c.tipo==='banera'&&c.estado==='cargando'){c.estado='vuelta';c.carga=CAP.banera;c.ruta=invertir(SIT.rutaCantera)}
   else if(c.tipo==='banera'&&c.estado==='descargando'){ensuciar(.6);J.acopio=Math.min(J.capAcopio,J.acopio+c.carga);c.carga=0;c.estado='libre';aparcar(c,R.camiones.indexOf(c))}
