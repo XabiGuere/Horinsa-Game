@@ -72,8 +72,8 @@ canvas.marcando{cursor:crosshair}
 #jSel{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:40;background:rgba(20,26,33,.96);border:1px solid #3fae5a;border-radius:12px;padding:8px 10px;max-width:calc(100vw - 32px);box-shadow:0 6px 24px rgba(0,0,0,.45);color:var(--txt);font-size:13px}
 #jSel .t{font-weight:700;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #jSel .bt{display:flex;flex-wrap:wrap;gap:5px}#jSel select{background:#222a33;color:var(--txt);border:1px solid var(--borde);border-radius:7px;height:28px;max-width:220px}
-@media (max-width:600px){#jSel{top:100px;bottom:auto;font-size:12px;padding:6px 8px}#jSel .jb{padding:4px 7px;font-size:11.5px}#jObjB{padding:0 4px!important;font-size:11px!important;height:26px!important}#jVel button{min-width:25px!important;padding:0 2px!important}#jEstado{display:none}#hud{gap:4px}}
-#jObjB{height:28px;border-radius:7px;border:1px solid var(--borde);background:#222a33;color:var(--txt);font-size:12.5px;font-weight:700;cursor:pointer;padding:0 7px;white-space:nowrap}
+@media (max-width:600px){#jSel{top:100px;bottom:auto;font-size:12px;padding:6px 8px}#jSel .jb{padding:4px 7px;font-size:11.5px}#jObjB,#jMus{padding:0 4px!important;font-size:11px!important;height:26px!important}#jVel button{min-width:25px!important;padding:0 2px!important}#jEstado{display:none}#hud{gap:4px}}
+#jObjB,#jMus{height:28px;border-radius:7px;border:1px solid var(--borde);background:#222a33;color:var(--txt);font-size:12.5px;font-weight:700;cursor:pointer;padding:0 7px;white-space:nowrap}
 #jObjB.hecho{border-color:#3fae5a;color:#7fe39a}
 #jVel button{height:28px;min-width:34px;border-radius:7px;border:1px solid var(--borde);background:#222a33;color:var(--txt);font-size:12.5px;font-weight:700;cursor:pointer}
 #jVel button.on{background:var(--rojo);border-color:var(--rojo)}
@@ -86,6 +86,17 @@ canvas.marcando{cursor:crosshair}
 #jPanel.plegado{bottom:auto}#jPanel.plegado #jCuerpo{display:none}
 #jTabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--borde)}
 #jTabs button{flex:1;min-width:0;height:44px;border:none;border-radius:8px;background:none;color:var(--sub);font-size:11px;font-weight:700;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;padding:0 2px}#jTabs button i{font-style:normal;font-size:17px;line-height:1;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+#tuto{position:fixed;z-index:60;left:50%;transform:translate(-50%,-100%);top:54%;width:min(340px,calc(100vw - 24px));background:#1b232c;border:2px solid #f2b705;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px #000a;font-size:13px;color:#e8edf2}
+#tuto .tuN{font-size:10.5px;color:#f2b705;font-weight:700;text-transform:uppercase;letter-spacing:.5px}#tuto b{font-size:14.5px}#tuto p{margin:5px 0 8px;line-height:1.4}
+#tuto .tuB{display:flex;gap:6px;justify-content:flex-end}
+.tutoFoco{outline:3px solid #f2b705!important;outline-offset:2px;border-radius:8px;animation:tutoLat 1.2s infinite}
+@keyframes tutoLat{50%{outline-color:#f2b70544}}
+@media (min-width:900px){#tuto{left:auto;right:430px;transform:none;top:auto;bottom:24px}}
+.plan .planEje{position:relative;height:13px;font-size:10px;color:var(--sub);margin:4px 0 2px 38px}.plan .planEje span{position:absolute;top:0}
+.planFila{display:flex;align-items:center;gap:6px;margin:3px 0}.planFila b{width:32px;font-size:11px;flex:none}
+.planBarra{position:relative;flex:1;height:16px;background:#151b21;border:1px solid var(--borde);border-radius:4px;overflow:hidden}
+.planBarra em{position:absolute;top:2px;bottom:2px;border-radius:3px;min-width:2px}
+.planBarra i{position:absolute;top:0;bottom:0;width:2px;z-index:2}.planBarra .ahora{background:#ff4d4d}.planBarra .fin{background:#fff8}.planBarra .corte{background:#f39c34}
 .desc{font-size:11.5px;color:var(--sub);background:#151b21;border:1px solid var(--borde);border-radius:8px;padding:5px 8px;margin-bottom:8px}
 #jTabs button.on{background:#2a323c;color:var(--txt);box-shadow:inset 0 -3px 0 var(--rojo)}
 #jTabs button.aviso::after{content:'';position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:#ff5a4f}
@@ -195,7 +206,7 @@ canvas.marcando{cursor:crosshair}
 <div id="hud">
   <span id="jFecha">—</span><b id="jHora">07:30</b><span id="jEstado"></span>
   <span id="jVel"><button data-v="0" title="Pausa (espacio)">❚❚</button><button data-v="1" title="Velocidad normal">▶</button><button data-v="2">×2</button><button data-v="4">×4</button><button data-v="8">×8</button><button id="jSaltar" title="Saltar a las 22:00 (fin del turno de taller)" style="display:none">⏭</button></span>
-  <span id="jCaja">—</span><span id="jRep">★ 50</span><span id="jNivel">Nv 1</span><button id="jObjB" title="Objetivos del día y de la semana">🎯</button>
+  <span id="jCaja">—</span><span id="jRep">★ 50</span><span id="jNivel">Nv 1</span><button id="jObjB" title="Objetivos del día y de la semana">🎯</button><button id="jMus" title="Música relajante">🎵</button>
 </div>
 <div id="jPanel">
   <div id="jTabs"><button data-t="llamadas" class="on" id="jTabLl" title="Llamadas, obras de hoy y mercado"><i>📞</i>Obras<span id="jNLl"></span></button><button data-t="flota" title="Camiones"><i>🚚</i>Flota</button><button data-t="planta" title="Tolvas, materiales y mejoras"><i>🏭</i>Planta</button><button data-t="taller" id="jTabTa" title="Averías y mantenimiento"><i>🔧</i>Taller<span id="jNAv"></span></button><button data-t="personal" title="Personal, cursos y sueldos"><i>👷</i>Equipo</button><button id="jPlegar" title="Plegar / desplegar el panel">▾</button></div>
@@ -948,6 +959,7 @@ cargarDEM().finally(()=>setTimeout(()=>{const t0=performance.now();TERRENO=gener
 <script type="module" src="minijuego.js"></script>
 <script type="module" src="pala.js"></script>
 <script type="module" src="canaleta.js"></script>
+<script type="module" src="minijuegos2d.js"></script>
 <script>if ('serviceWorker' in navigator && isSecureContext && location.hostname !== 'localhost') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));</script>
 </body>
 </html>

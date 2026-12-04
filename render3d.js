@@ -60,7 +60,7 @@ function fusionar(g){
   g.traverse(o => {
     if (!o.isMesh) return;
     for (let p = o; p && p !== g; p = p.parent) if (p.userData.vivo) return;   // piezas animadas
-    if (!o.geometry.index || !o.geometry.attributes.uv) return;
+    if (!o.geometry.index || !o.geometry.attributes.uv || Array.isArray(o.material)) return;
     const geo = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     const k = o.material.uuid; if (!cubos.has(k)) cubos.set(k, { m: o.material, gs: [] }); cubos.get(k).gs.push(geo); quitar.push(o);
   });
@@ -108,10 +108,11 @@ const camDist = () => camera.position.distanceTo(controls.target);
 const RR = () => (typeof R !== 'undefined' ? R : null);      // estado del día (juego.js)
 
 /* ============================ ESCENA ============================ */
+const MOVIL = matchMedia('(pointer: coarse)').matches;
 function crearEscena(){
   const cv = document.getElementById('c3');
   renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(MOVIL ? 1.25 : 1.5, devicePixelRatio || 1));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -142,6 +143,9 @@ function crearEscena(){
 
   overlay = document.getElementById('o3'); octx = overlay.getContext('2d');
   addEventListener('resize', redim3D); redim3D();
+  let qGuardada = 0; try{ qGuardada = +localStorage.getItem('horinsa-calidad') || 0; }catch(e){}
+  if (qGuardada > 0) aplicarCalidad(Math.min(3, qGuardada));
+  window.calidad3D = n => aplicarCalidad(Math.max(0, Math.min(3, n)));     // para volver a la calidad máxima: calidad3D(0)
 }
 function redim3D(){
   if (!renderer) return;
@@ -155,10 +159,15 @@ function crearTerreno(){
   GW = Math.floor((TW - 1) / PASO) + 1; GH = Math.floor((TH - 1) / PASO) + 1;
   alturas = new Float32Array(GW * GH);
   const pos = new Float32Array(GW * GH * 3), uv = new Float32Array(GW * GH * 2);
+  // donde hay casas es tierra aunque el contorno de costa (más basto) diga mar: así no quedan casas bajo el agua
+  const conCasas = new Set();
+  if (typeof EDIFICIOS !== 'undefined') for (const b of EDIFICIOS){ const gi = Math.round((b.x - X0) / RES / PASO), gj = Math.round((b.y - Y0) / RES / PASO);
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) conCasas.add((gj + c) * GW + gi + a); }
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++){
     const k = j * GW + i, px = i * PASO, py = j * PASO, idx = py * TW + px, l = LAND[idx] / 255;
     const tierra = ELEV[idx] / 1000 * EX + .003;
-    const y = l * tierra + (1 - l) * -.04;
+    let y = l * tierra + (1 - l) * -.04;
+    if (l > .5 || conCasas.has(k)) y = Math.max(y, .0012);   // lo que es tierra nunca queda por debajo del mar (puertos y muelles bajos)
     alturas[k] = y;
     pos[k * 3] = X0 + px * RES; pos[k * 3 + 1] = y; pos[k * 3 + 2] = Y0 + py * RES;
     uv[k * 2] = (px + .5) / TW; uv[k * 2 + 1] = 1 - (py + .5) / TH;
@@ -257,7 +266,7 @@ function crearTerreno(){
 }
 
 /* ------------------- Espuma en la orilla y cielo ------------------- */
-let espumaMat = null, cielo = null;
+let espumaMat = null, cielo = null, someraG = null;
 function crearEspuma(){
   espumaMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uT: { value: 0 } },
@@ -265,10 +274,10 @@ function crearEspuma(){
     fragmentShader: 'uniform float uT; varying float vF; varying float vA; void main(){ float ola=smoothstep(.75,1.0,sin(vF*16.0-uT*1.6+vA*2.3)); float r=sin(vA*55.0+uT*.7)*.5+.5; float a=pow(1.0-vF,2.2)*.75*(.75+.25*r)+ola*(1.0-vF)*.45; gl_FragColor=vec4(.97,.99,1.0,a); }'
   });
   // aguas someras: franja turquesa junto a la costa que se funde con el azul profundo
-  const someraMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uT: espumaMat.uniforms.uT },
+  const someraMat = someraG = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uT: espumaMat.uniforms.uT, uLuz: { value: 1 } },
     vertexShader: 'attribute float f; attribute float al; varying float vF; varying float vA; void main(){ vF=f; vA=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'uniform float uT; varying float vF; varying float vA; void main(){ float r=sin(vA*21.0+vF*9.0+uT*.5)*.5+.5; vec3 c=mix(vec3(.30,.78,.78),vec3(.10,.50,.66),smoothstep(.0,.9,vF)); float a=pow(1.0-vF,1.4)*.62*(.85+.15*r); gl_FragColor=vec4(c,a); }'
+    fragmentShader: 'uniform float uT; uniform float uLuz; varying float vF; varying float vA; void main(){ float r=sin(vA*21.0+vF*9.0+uT*.5)*.5+.5; vec3 c=mix(vec3(.30,.78,.78),vec3(.10,.50,.66),smoothstep(.0,.9,vF)); float a=pow(1.0-vF,1.4)*.55*(.85+.15*r); gl_FragColor=vec4(c*uLuz,a); }'
   });
   const anchoSomera = .32;
   for (const poly of ISLAS){
@@ -282,7 +291,11 @@ function crearEspuma(){
       const nx = dz * sg, nz = -dx * sg;
       if (i > 0) acc += Math.hypot(p[0] - poly[(i - 1) % n][0], p[1] - poly[(i - 1) % n][1]);
       pos.push(p[0] - nx * .01, .0007, p[1] - nz * .01, p[0] + nx * .085, .0007, p[1] + nz * .085);
-      posS.push(p[0] - nx * .01, .0004, p[1] - nz * .01, p[0] + nx * anchoSomera, .0004, p[1] + nz * anchoSomera);
+      // franja somera: normal suavizada (vecinos lejanos) y se acorta si el borde exterior caería en tierra
+      { const a2 = poly[(i - 4 + n) % n], b2 = poly[(i + 4) % n]; let ex = b2[0] - a2[0], ez = b2[1] - a2[1]; const L2 = Math.hypot(ex, ez) || 1; ex /= L2; ez /= L2;
+        const sx = ez * sg, sz = -ex * sg; let w = anchoSomera;
+        while (w > .03 && !(esMar(p[0] + sx * w, p[1] + sz * w) && esMar(p[0] + sx * w * .5, p[1] + sz * w * .5))) w *= .6;
+        posS.push(p[0] - sx * .01, .0004, p[1] - sz * .01, p[0] + sx * w, .0004, p[1] + sz * w); }
       f.push(0, 1); al.push(acc, acc);
       if (i > 0){ const q = (i - 1) * 2; ind.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
     }
@@ -1287,29 +1300,79 @@ function moverBarcos(dtMin, tReal){
 }
 
 /* -------------------------------- Obras -------------------------------- */
-function crearObra(){
-  const g = new THREE.Group();
-  caja(g, 30, .5, 22, 0x9a9389, 0, .25, 0);
-  for (const [w, d, x, z] of [[30, .4, 0, -11], [30, .4, 0, 11], [.4, 22, -15, 0], [.4, 22, 15, 0]]) caja(g, w, 2, d, 0xf08a24, x, 1, z);
-  caja(g, 1.4, 26, 1.4, 0xf2c230, 8, 13, -4); const pluma = caja(g, 26, 1, 1.2, 0xf2c230, 2, 26, -4); caja(g, 3, 2.5, 2.5, 0x666666, -9, 25.5, -4);
-  caja(g, 12, 3, 8, 0xd8d2c4, -6, 1.75, 4);
+/* Cada obra se ve según lo que es: una casa (losa con encofrado de madera que se va llenando de
+   hormigón según lo servido) o un edificio/hotel (plantas que van subiendo con su grúa torre).
+   Lo terminado se queda en el mapa para siempre (J.construidas): la isla crece con tu trabajo. */
+let matHotelObra = null;
+function obraGrande(p){ return p.clase === 'constructora' || p.clase === 'hotel' || p.clase === 'publica'; }
+function crearObra(p){
+  const g = new THREE.Group(), grande = obraGrande(p), W = grande ? 30 : 22, D = grande ? 22 : 18;
+  caja(g, W, .5, D, 0x9a8a76, 0, .25, 0);                                               // explanada de tierra
+  for (const [w, d, x, z] of [[W, .3, 0, -D / 2], [W, .3, 0, D / 2], [.3, D, -W / 2, 0], [.3, D, W / 2, 0]]) caja(g, w, 1.8, d, 0xf08a24, x, .9, z);   // valla
+  caja(g, 5, 2.6, 2.4, 0xe9e4d8, -W / 2 + 3.5, 1.8, D / 2 - 2.2); caja(g, 5.2, .2, 2.6, 0x3a6fb0, -W / 2 + 3.5, 3.2, D / 2 - 2.2);   // caseta
+  for (let k = 0; k < 4; k++) caja(g, 1.2, .5 + k % 2 * .3, 1, 0xb8b2a6, W / 2 - 3 - k * 1.4, .6, D / 2 - 2);   // palés de bloques
+  const u = g.userData;
+  if (grande){
+    const n = p.clase === 'hotel' ? 5 : 4; u.plantas = [];
+    for (let k = 0; k < n; k++){                                                         // forjados y pilares de cada planta
+      const pl = new THREE.Group(); pl.position.y = .5 + k * 3.2; g.add(pl);
+      caja(pl, 16, .45, 11, 0xa9a59d, 1, 3, -1);
+      for (const x of [-6.5, -1.5, 3.5, 8.5]) for (const z of [-6, 4]) caja(pl, .5, 3, .5, 0x9d9a93, x, 1.5, z);
+      pl.visible = false; pl.userData.vivo = true; u.plantas.push(pl);
+    }
+    caja(g, 1.4, 22, 1.4, 0xf2c230, 11, 11, 8); u.pluma = caja(g, 24, 1, 1.2, 0xf2c230, 5, 22, 8); caja(g, 3, 2.5, 2.5, 0x666666, -6, 21.5, 8);
+  } else {
+    // losa de una vivienda: encofrado de tablas, mallazo y el hormigón que va cubriendo
+    for (const [w, d, x, z] of [[12, .3, 0, -4.5], [12, .3, 0, 4.5], [.3, 9, -6, 0], [.3, 9, 6, 0]]) caja(g, w, .7, d, 0x9a6a3a, x, .8, z);
+    const malla = caja(g, 11.4, .08, 8.6, 0x6b4a32, 0, .62, 0); malla.material = malla.material.clone(); malla.material.wireframe = true;
+    u.losa = caja(g, 11.4, .3, 8.6, 0x8e8d88, 0, .7, 0); u.losa.geometry.translate(5.7, 0, 0); u.losa.position.x = -5.7; u.losa.scale.x = .01; u.losa.userData.vivo = true;
+    u.pluma = caja(g, .2, .2, .2, 0xf2c230, 0, -5, 0);
+  }
   const anillo = new THREE.Mesh(new THREE.RingGeometry(20, 24, 40), new THREE.MeshBasicMaterial({ color: 0xf08a24, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }));
-  anillo.rotation.x = -Math.PI / 2; anillo.position.y = .8; g.add(anillo); g.userData.anillo = anillo; g.userData.pluma = pluma;
-  anillo.userData.vivo = pluma.userData.vivo = true;
+  anillo.rotation.x = -Math.PI / 2; anillo.position.y = .8; g.add(anillo); u.anillo = anillo;
+  anillo.userData.vivo = u.pluma.userData.vivo = true;
   return g;
 }
+// lo que queda cuando se termina: casa blanca, bloque de viviendas u hotel con piscina
+function crearHecha(e){
+  const g = new THREE.Group();
+  if (!matHotelObra){ matHotelObra = new THREE.MeshStandardMaterial({ map: texHotel(false), roughness: .85 }); }
+  if (e.c === 'particular'){
+    const casa = caja(g, 10, 4.2, 8, 0xf6f3ec, 0, 2.1, 0); caja(g, 10.3, .6, 8.3, 0xfbfaf6, 0, 4.4, 0);
+    caja(g, 1.4, 2.4, .15, e.v ? 0x2a5f9e : 0x2f7d4a, 0, 1.2, 4.05); for (const x of [-3, 3]) caja(g, 1.6, 1.3, .15, e.v ? 0x2a5f9e : 0x2f7d4a, x, 2.4, 4.05);
+    if (/Piscina/i.test(e.o)){ caja(g, 6, .2, 3.5, 0xe9dcc0, 0, .15, 7.5); caja(g, 4.6, .22, 2.4, 0x3fc1e0, 0, .2, 7.5); }
+    else caja(g, 1.2, 1.6, 1.2, 0xfbfaf6, 3, 5.4, -2);                                // chimenea
+    casa.userData.hecha = true;
+  } else {
+    const pisos = e.c === 'hotel' ? 5 : 4, b = new THREE.Mesh(new THREE.BoxGeometry(16, pisos * 3.2, 11), [matHotelObra, matHotelObra, mat(0xf3f1ec), mat(0xd9d2c4), matHotelObra, matHotelObra]);
+    b.position.set(1, pisos * 1.6, -1); b.castShadow = b.receiveShadow = true; g.add(b); caja(g, 16.4, .6, 11.4, 0xfbfaf6, 1, pisos * 3.2 + .3, -1);
+    if (e.c === 'hotel'){ caja(g, 12, .2, 6, 0xe9dcc0, 1, .15, 9); caja(g, 9, .22, 4, 0x3fc1e0, 1, .2, 9); }
+  }
+  return g;
+}
+let hechasObj = new Map();
 function sincronizarObras(tReal){
   const vivos = new Set();
   if (RR()) for (const p of R.pedidos){
     if (!['llamada', 'aceptado', 'servido'].includes(p.estado)) continue;
     vivos.add(p.id); let o = obrasObj.get(p.id);
-    if (!o){ o = crearObra(); o.rotation.y = p.id; colocarEn(o, p.x, p.y, 1.6); obrasObj.set(p.id, o); }
-    const col = p.estado === 'llamada' ? 0x8a96a3 : p.estado === 'servido' ? 0x3fae5a : 0xf08a24;
-    o.userData.anillo.material.color.setHex(col);
-    const s = Math.min(12, Math.max(1.6, camDist() * .25)); o.userData.anillo.scale.setScalar(s / 1.6);
-    o.userData.pluma.rotation.y = Math.sin(tReal * .3 + p.id) * .8;
+    if (!o){ o = crearObra(p); o.rotation.y = p.id; colocarEn(o, p.x, p.y, 1.6); obrasObj.set(p.id, o); }
+    const u = o.userData, col = p.estado === 'llamada' ? 0x8a96a3 : p.estado === 'servido' ? 0x3fae5a : 0xf08a24;
+    u.anillo.material.color.setHex(col); u.anillo.visible = p.estado !== 'servido' || camDist() > 3;
+    const s = Math.min(12, Math.max(1.6, camDist() * .25)); u.anillo.scale.setScalar(s / 1.6);
+    u.pluma.rotation.y = Math.sin(tReal * .3 + p.id) * .8;
+    const pr = Math.max(0, Math.min(1, (p.entregado || 0) / p.m3));
+    if (u.losa) u.losa.scale.x = Math.max(.01, pr);
+    if (u.plantas){ const nv = p.estado === 'llamada' ? 0 : Math.max(1, Math.ceil(pr * u.plantas.length)); u.plantas.forEach((pl, k) => pl.visible = k < nv); }
   }
   for (const [k, o] of obrasObj) if (!vivos.has(k)){ scene.remove(o); obrasObj.delete(k); }
+  // obras terminadas de otros días: se quedan construidas
+  const lista = (typeof J !== 'undefined' && J && J.construidas) || [];
+  if (lista.length !== hechasObj.size){
+    for (const e of lista){ if (hechasObj.has(e.id) || vivos.has(e.id)) continue; const o = crearHecha(e); o.rotation.y = e.id; colocarEn(o, e.x, e.y, 1.6); hechasObj.set(e.id, o); }
+  }
+  { const dd = camDist(), t = controls.target, R2 = Math.max(2.4, dd * 1.4);
+    for (const [k, o] of hechasObj) o.visible = !vivos.has(k) && dd < 14 && Math.hypot(o.position.x - t.x, o.position.z - t.z) < R2; }
 }
 
 /* ------------------------- Farolas y faros ------------------------- */
@@ -1788,7 +1851,7 @@ function actualizarSol(){
   const sc = sol.shadow.camera; if (Math.abs(sc.right - tam) > tam * .05){ sc.left = sc.bottom = -tam; sc.right = sc.top = tam; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix(); }
   const tarde = Math.max(0, Math.min(1, (hora - 16.2) / 3)), luz = Math.max(.06, Math.min(1, elev * 1.6 + .15) - Math.max(0, hora - 19.2) * .2);
   sol.intensity = 2.7 * luz; sol.color.setRGB(1, .95 - tarde * .25, .86 - tarde * .4);
-  hemi.intensity = .3 + .85 * luz;
+  hemi.intensity = .3 + .85 * luz; if (someraG) someraG.uniforms.uLuz.value = .25 + .75 * luz;
   const noche = Math.max(0, Math.min(1, (hora - 18.9) / 1.4));
   const hor = new THREE.Color(0xd3e8f4).lerp(new THREE.Color(0xf3b48a), tarde * .7).lerp(new THREE.Color(0x3a4560), noche * .75);
   const top = new THREE.Color(0x3f82c6).lerp(new THREE.Color(0x5a6fa8), tarde * .5).lerp(new THREE.Color(0x141d33), noche * .8);
@@ -1929,6 +1992,26 @@ function cuadro3D(){
   actualizarSol();
   renderer.render(scene, camera);
   pintarEtiquetas();
+  calidadAuto();
+}
+/* Calidad automática: si el aparato no llega a ~25 fotogramas por segundo durante unos segundos,
+   se baja un escalón (resolución y sombras) y se recuerda para la próxima vez. Nunca sube sola. */
+let qEma = 1 / 60, qLento = 0, qNivel = 0;
+function aplicarCalidad(n){
+  qNivel = n; const base = Math.min(MOVIL ? 1.25 : 1.5, devicePixelRatio || 1);
+  renderer.setPixelRatio([base, Math.min(1, base), .8, .7][n]); renderer.setSize(innerWidth, innerHeight, false);
+  if (n >= 2){ sol.shadow.mapSize.set(1024, 1024); if (sol.shadow.map){ sol.shadow.map.dispose(); sol.shadow.map = null; } }
+  renderer.shadowMap.enabled = n < 3; scene.traverse(o => { if (o.material && o.material.needsUpdate !== undefined && n === 3) o.material.needsUpdate = true; });
+  try{ localStorage.setItem('horinsa-calidad', n); }catch(e){}
+}
+let qT = 0;
+function calidadAuto(){
+  const ahora = performance.now(), dt = (ahora - qT) / 1000; qT = ahora;
+  // pestaña oculta, minijuego abierto o pausas largas (cambio de app): no cuentan
+  if (document.hidden || window.MINIJUEGO || dt <= 0 || dt > .3) return;
+  qEma += (dt - qEma) * .05;
+  if (qEma > 1 / 25){ qLento += dt; if (qLento > 4 && qNivel < 3){ aplicarCalidad(qNivel + 1); qLento = 0; qEma = 1 / 40; if (typeof toast === 'function') toast('⚙️ Calidad gráfica ajustada para que vaya más fluido.', 'info'); } }
+  else qLento = Math.max(0, qLento - dt);
 }
 
 /* =============================== ARRANQUE =============================== */

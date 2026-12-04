@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { cabina, rueda } from './camiones3d.js';
 
 const CSS = `
-#mjCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;color:#fff}
+#mjCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif;color:#fff}
 #mjCapa canvas{display:block;width:100%;height:100%}
 #mjHud{position:absolute;left:0;right:0;top:0;padding:10px 12px;display:flex;flex-direction:column;gap:6px;pointer-events:none;background:linear-gradient(#000a,#0000)}
 #mjHud .fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -415,7 +415,7 @@ function iniciar(op, res){
   const soltarJoy = e => { if (e.pointerId !== joyId) return; joyId = null; S.joy.set(0, 0); knob.style.transform = ''; };
   joy.addEventListener('pointerup', soltarJoy); joy.addEventListener('pointercancel', soltarJoy);
   const bb = $('mjBomba');
-  const bOn = e => { e.preventDefault(); S.bombeando = true; bb.classList.add('on'); }, bOff = () => { S.bombeando = false; bb.classList.remove('on'); };
+  const bOn = e => { e.preventDefault(); try{ bb.setPointerCapture(e.pointerId); }catch(_){} S.bombeando = true; bb.classList.add('on'); }, bOff = () => { S.bombeando = false; bb.classList.remove('on'); };
   bb.addEventListener('pointerdown', bOn); bb.addEventListener('pointerup', bOff); bb.addEventListener('pointerleave', bOff); bb.addEventListener('pointercancel', bOff);
   S.kd = e => { const k = e.key.toLowerCase(); if (k === ' '){ S.bombeando = true; bb.classList.add('on'); e.preventDefault(); } S.teclas.add(k); if (k.startsWith('arrow')) e.preventDefault(); };
   S.ku = e => { const k = e.key.toLowerCase(); if (k === ' '){ bOff(); } S.teclas.delete(k); };

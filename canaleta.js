@@ -11,7 +11,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { hormigonera, mandoCamara } from './camiones3d.js';
 
 const CSS = `
-#cnCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif;color:#fff}
+#cnCapa{position:fixed;inset:0;z-index:200;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif;color:#fff}
 #cnCapa canvas{display:block;width:100%;height:100%}
 #cnHud{position:absolute;left:0;right:0;top:0;padding:10px 12px;display:flex;flex-direction:column;gap:6px;pointer-events:none;background:linear-gradient(#000b,#0000)}
 #cnHud .fila{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -152,7 +152,7 @@ function iniciar(op, res){
   const mj = e => { const r = joy.getBoundingClientRect(); let dx = (e.clientX - r.left - r.width / 2) / (r.width / 2), dy = (e.clientY - r.top - r.height / 2) / (r.height / 2); const L = Math.hypot(dx, dy); if (L > 1){ dx /= L; dy /= L; } S.joy.set(dx, dy); knob.style.transform = `translate(${dx * r.width * .32}px,${dy * r.height * .32}px)`; };
   joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(e.pointerId); mj(e); }); joy.addEventListener('pointermove', e => { if (e.pointerId === jid) mj(e); });
   const sj = e => { if (e.pointerId !== jid) return; jid = null; S.joy.set(0, 0); knob.style.transform = ''; }; joy.addEventListener('pointerup', sj); joy.addEventListener('pointercancel', sj);
-  for (const [id, k] of [['cnIzq', 'izq'], ['cnDer2', 'der'], ['cnDesc', 'desc']]){ const b = $(id), on = e => { e.preventDefault(); S.bot[k] = true; b.classList.add('on'); }, off = () => { S.bot[k] = false; b.classList.remove('on'); };
+  for (const [id, k] of [['cnIzq', 'izq'], ['cnDer2', 'der'], ['cnDesc', 'desc']]){ const b = $(id), on = e => { e.preventDefault(); try{ b.setPointerCapture(e.pointerId); }catch(_){} S.bot[k] = true; b.classList.add('on'); }, off = () => { S.bot[k] = false; b.classList.remove('on'); };
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); }
   S.kd = e => { const k = e.key.toLowerCase(); S.teclas.add(k); if (k === ' ' || k.startsWith('arrow')) e.preventDefault(); }; S.ku = e => S.teclas.delete(e.key.toLowerCase());
   addEventListener('keydown', S.kd); addEventListener('keyup', S.ku);

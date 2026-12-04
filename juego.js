@@ -201,6 +201,8 @@ function partidaNueva(){
 }
 function migrar(j){            // completa partidas antiguas con los campos nuevos
   j.maq=j.maq||{};j.mejMaq=j.mejMaq||{};j.instalando=j.instalando||[];
+  if(j.tuto===undefined)j.tuto=(!j.nDia||j.nDia<=1)&&!(j.historial&&j.historial.length)?0:-1;   // guía del primer día solo en partidas nuevas
+  j.construidas=j.construidas||[];
   j.xp=j.xp||0;j.nivel=j.nivel||1;j.lab=j.lab||0;j.lineas=j.lineas||1;j.licitaciones=j.licitaciones||[];j.contratos=j.contratos||[];
   j.canteraAmpliada=!!j.canteraAmpliada;j.huelga=!!j.huelga;j.sigLicit=j.sigLicit||3;
   j.rivales=j.rivales||{L:{comprada:false},HC:{comprada:false},T:{comprada:false}};if(j.guerra===undefined)j.guerra=null;
@@ -727,12 +729,19 @@ function ofrecerReto(c,p){
   const dif=Math.min(3,1+(J.nivel>=4?1:0)+(J.nivel>=7||p.clase==='hotel'?1:0));
   // en obras pequeñas de particulares muchas veces no hay bomba: se descarga directamente con la canaleta
   const porCanaleta=typeof window.abrirCanaleta==='function'&&!esAsf(p)&&(p.clase==='particular'?rnd()<.55:rnd()<.15);
-  R.reto=porCanaleta?{tipo:'canaleta',cid:c.id,pid:p.id,dif,expira:R.min+20}:{cid:c.id,pid:p.id,modo:modoReto(p),dif,expira:R.min+20};R.retosHoy=(R.retosHoy||0)+1;J.retoVisto=true;pausaLlamada();pintarUI(true);
+  // minijuegos cortos: control con el cono de Abrams (obras grandes) y entrar marcha atrás (casas en calles estrechas)
+  const x2=typeof window.abrirAbrams==='function'&&!esAsf(p)?rnd():1;
+  const abrams=x2<(p.clase==='particular'?.08:.3),maniobra=!abrams&&p.clase==='particular'&&x2<.33;
+  R.reto=abrams?{tipo:'abrams',cid:c.id,pid:p.id,dif,cons:/cimient|cimentaci|zapata/i.test(p.obra)?'S2':/losa|forjado|edificio|bloque|habitaciones/i.test(p.obra)?'S4':'S3',expira:R.min+20}
+    :maniobra?{tipo:'maniobra',cid:c.id,pid:p.id,dif,expira:R.min+20}
+    :porCanaleta?{tipo:'canaleta',cid:c.id,pid:p.id,dif,expira:R.min+20}:{cid:c.id,pid:p.id,modo:modoReto(p),dif,expira:R.min+20};R.retosHoy=(R.retosHoy||0)+1;J.retoVisto=true;pausaLlamada();pintarUI(true);
 }
 function jugarReto(){
   const r=R.reto;if(!r)return;R.reto=null;MJ_ABIERTO=true;pausaLlamada();const fin=()=>{MJ_ABIERTO=false;guardar();pintarUI(true)};
   if(r.tipo==='pala'){const op=operadorPlanta(),s=op&&op.s;window.abrirPala({dif:r.dif,palista:s?s.nombre:'El palista',alTerminar:res=>resultadoPala(res,s,r.dif)}).then(fin);return}
   const p=R.pedidos.find(q=>q.id===r.pid),c=R.camiones.find(x=>x.id===r.cid),s=c&&choferDe(c);if(!p||!s){MJ_ABIERTO=false;pintarUI(true);return}
+  if(r.tipo==='abrams'){window.abrirAbrams({dif:r.dif,cliente:p.cliente,chofer:s.nombre,consistencia:r.cons,alTerminar:res=>resultadoReto(res,p,s,r.dif,'abrams')}).then(fin);return}
+  if(r.tipo==='maniobra'){window.abrirManiobra({dif:r.dif,cliente:p.cliente,chofer:s.nombre,alTerminar:res=>resultadoReto(res,p,s,r.dif,'maniobra')}).then(fin);return}
   if(r.tipo==='canaleta'){window.abrirCanaleta({dif:r.dif,cliente:p.cliente,chofer:s.nombre,alTerminar:res=>resultadoReto(res,p,s,r.dif,'canaleta')}).then(fin);return}
   window.abrirMinijuego({modo:r.modo,dif:r.dif,viento:vientoReto(),cliente:p.cliente,chofer:s.nombre,m3:c.carga,alTerminar:res=>resultadoReto(res,p,s,r.dif)}).then(fin);
 }
@@ -756,6 +765,21 @@ function resultadoPala(res,s,dif){
 }
 function resultadoReto(res,p,s,dif,que){
   let txt='';const can=que==='canaleta';
+  if(que==='abrams'||que==='maniobra'){
+    const ab=que==='abrams';
+    if(!res||res.nota==='nada')return ab?'El chófer hace el ensayo él solo y el director de obra da el visto bueno.':`${esc(s.nombre)} termina la maniobra con calma. Sin propina, pero sin golpes.`;
+    if(res.nota!=='mal')R.retoBien=(R.retoBien||0)+1;
+    if(res.nota==='perfecto'){const prop=rint(100,220)*dif;J.caja+=prop;R.st.ingresos+=prop;ganarXP(22*dif);s.contento=Math.min(100,s.contento+8);J.rep=Math.min(100,J.rep+(ab?2:1));
+      txt=ab?`Ensayo impecable: el director de obra de ${esc(p.cliente)} se fía de HORINSA. <b>${fmtE(prop)} de propina</b>, <b>${22*dif} XP</b> y más reputación.`:`¡Dentro a la primera y sin rozar nada! ${esc(p.cliente)} os da <b>${fmtE(prop)}</b> y ganáis <b>${22*dif} XP</b>.`}
+    else if(res.nota==='bien'){const prop=rint(30,90)*dif;J.caja+=prop;R.st.ingresos+=prop;ganarXP(10*dif);s.contento=Math.min(100,s.contento+3);
+      txt=ab?`Hormigón aceptado${res.aditivo?' (con un poco de aditivo)':''}. ${esc(p.cliente)} deja <b>${fmtE(prop)}</b> y ganáis <b>${10*dif} XP</b>.`:`Camión dentro${res.golpes?' con un rocecito':''}. ${esc(p.cliente)} deja <b>${fmtE(prop)}</b> y ganáis <b>${10*dif} XP</b>.`}
+    else if(ab){const c=rint(90,200);J.caja-=c;R.st.taller+=c;J.rep=Math.max(0,J.rep-2);s.contento=Math.max(0,s.contento-3);
+      txt=`El ensayo no sale bien y el director de obra pone pegas: hay que corregir la amasada en obra (<b>${fmtE(c)}</b>) y baja la reputación.`}
+    else{const c=rint(120,180)*Math.max(1,res.golpes||1);J.caja-=c;R.st.taller+=c;s.contento=Math.max(0,s.contento-5);J.rep=Math.max(0,J.rep-1);
+      txt=`${res.golpes?`${res.golpes} golpe${res.golpes>1?'s':''} con el camión`:'No has conseguido meterlo'}: chapa y pintura (<b>${fmtE(c)}</b>) y ${esc(s.nombre)} acaba la maniobra refunfuñando (−5).`}
+    toast(res.nota==='mal'?(ab?'😬 El ensayo ha salido mal.':'😬 Maniobra con golpes.'):`${res.nota==='perfecto'?'🏆':'👍'} ${ab?'Cono de Abrams':'Marcha atrás'} en ${p.cliente}: ${res.nota==='perfecto'?'¡perfecto!':'bien hecho'}.`,res.nota==='mal'?'mal':'bien');
+    return txt;
+  }
   if(!res||res.nota==='nada')return can?`El chófer descarga él solo, como siempre. Ni propina ni quejas.`:`El bombista termina el trabajo él solo, como siempre. Ni propina ni quejas.`;
   if(res.nota!=='mal')R.retoBien=(R.retoBien||0)+1;
   if(res.nota==='perfecto'){const prop=rint(120,260)*dif;J.caja+=prop;R.st.ingresos+=prop;ganarXP(25*dif);s.contento=Math.min(100,s.contento+10);J.rep=Math.min(100,J.rep+1.5);
@@ -773,7 +797,7 @@ function terminar(c){
   if((c.tipo==='hormigonera'||c.tipo==='asfaltera')&&c.estado==='descargando'){
     const p=c.ped;p.entregado+=c.carga;p.enCamino-=c.carga;const ing=c.carga*p.precio*(c.frio?.85:1);c.frio=false;facturar(p,ing);if(esAsf(p))R.st.t=(R.st.t||0)+c.carga;else R.st.m3+=c.carga;
     c.carga=0;c.ped=null;c.estado='vuelta';c.ruta=invertir(rutaDesdePlanta(p.x,p.y,p.n));liberarObra(p);
-    if(p.entregado>=p.m3){p.estado='servido';R.st.servidos++;const puntual=p.llegada<=p.hora+30;fidelidad(p,(puntual?1:.4)+(p.falta?1:0));faltaHormigon(p);J.rep=Math.min(100,J.rep+(puntual?2:.5));ganarXP(Math.round(p.m3*(esAsf(p)?.6:1.5))+(puntual?25:6)+(p.clase==='publica'?10:0));
+    if(p.entregado>=p.m3){p.estado='servido';R.st.servidos++;if(!esAsf(p)){J.construidas.push({id:p.id,x:p.x,y:p.y,c:p.clase,o:p.obra,v:p.id%3===0});if(J.construidas.length>160)J.construidas.shift()}const puntual=p.llegada<=p.hora+30;fidelidad(p,(puntual?1:.4)+(p.falta?1:0));faltaHormigon(p);J.rep=Math.min(100,J.rep+(puntual?2:.5));ganarXP(Math.round(p.m3*(esAsf(p)?.6:1.5))+(puntual?25:6)+(p.clase==='publica'?10:0));
       toast(`🏁 Obra servida: ${p.cliente} · ${p.m3} ${ud(p)} · ${fmtE(p.m3*p.precio)}`,'bien')}
   } else if(c.tipo==='banera'&&c.estado==='cargando'){c.estado='vuelta';c.carga=CAP.banera;c.ruta=invertir(SIT.rutaCantera)}
   else if(c.tipo==='banera'&&c.estado==='descargando'){ensuciar(.6);J.acopio=Math.min(J.capAcopio,J.acopio+c.carga);c.carga=0;c.estado='libre';aparcar(c,R.camiones.indexOf(c))}
@@ -1349,6 +1373,60 @@ function estadoCamion(c){
   return(T[c.tipo]||{})[c.estado]||c.estado;
 }
 // estimación de una llamada: se calcula una vez (y cada 15 min de juego), así la tarjeta no cambia sin parar
+/* Plan del día: reparte los viajes que faltan entre las hormigoneras disponibles (al camión que antes
+   quede libre) y devuelve una fila de bloques por camión. Sirve para el panel «Plan del día» y para
+   avisar, antes de aceptar, si una obra nueva llega tarde o no cabe hoy. extra = obra que se está pensando aceptar. */
+function planDia(extra){
+  const cams=R.camiones.filter(c=>c.tipo==='hormigonera'&&c.chofer&&!averiada(c.id)),cap=capCuba(),carga=cap/ritmo()*60;
+  const filas=cams.map(c=>({c,libre:R.min,bloques:[]}));
+  for(const f of filas){const c=f.c,p=c.ped;if(!p||c.estado==='libre')continue;
+    const mv=p.km/VELOC.hormigonera*60,desc=(c.carga||cap)*DESCARGA_MIN_M3;
+    const resto={cola:15+carga+2*mv+desc,cargando:carga/2+2*mv+desc,ida:mv*.6+desc+mv,esperando:desc+mv,descargando:desc/2+mv,vuelta:mv/2}[c.estado]||0;
+    f.libre=R.min+resto;f.bloques.push({a:R.min,b:f.libre,cli:p.cliente,id:p.id,curso:true})}
+  const obras=R.pedidos.filter(q=>q.estado==='aceptado'&&!esAsf(q)&&restante(q)>0).map(q=>({p:q,m3:restante(q)}));
+  if(extra)obras.push({p:extra,m3:extra.m3,nueva:true});
+  obras.sort((a,b)=>a.p.hora-b.p.hora);
+  const res={filas,tarde:[],noCabe:[],llegaNueva:null,finNueva:null};
+  if(!filas.length)return res;
+  for(const o of obras){const p=o.p,mv=p.km/VELOC.hormigonera*60;let quedan=o.m3,primero=true;
+    while(quedan>0){const m=Math.min(cap,quedan);quedan-=m;
+      const f=filas.reduce((a,b)=>b.libre<a.libre?b:a),ini=Math.max(f.libre,R.min,p.hora-mv-carga),llega=ini+carga+mv,fin=llega+m*DESCARGA_MIN_M3+mv;
+      f.bloques.push({a:ini,b:fin,cli:p.cliente,id:p.id,nueva:o.nueva,tarde:primero&&llega>p.hora+30});f.libre=fin;
+      if(primero&&llega>p.hora+30&&!o.nueva)res.tarde.push(p.cliente);
+      if(fin>CORTE&&!o.nueva&&!res.noCabe.includes(p.cliente))res.noCabe.push(p.cliente);
+      if(o.nueva){if(primero)res.llegaNueva=llega;res.finNueva=fin}
+      primero=false}}
+  return res;
+}
+// ¿cabe hoy la obra p? Devuelve un aviso corto (o '' si va bien)
+function avisoCabe(p){
+  if(esAsf(p)||!R.enDia||R.tarde)return'';const pl=planDia(p);
+  if(!pl.filas.length)return'<div class="s neg">⛔ No hay hormigoneras con chófer disponibles ahora mismo.</div>';
+  if(pl.finNueva>CORTE)return`<div class="s neg">⛔ <b>Hoy no cabe:</b> con lo que ya tienes, el último viaje volvería a las ${fmtH(pl.finNueva)} (la jornada se corta a las ${fmtH(CORTE)}). Mejor ofrécele mañana.</div>`;
+  if(pl.llegaNueva>p.hora+30)return`<div class="s" style="color:#e2b33b">⚠️ Llegarías a las <b>${fmtH(pl.llegaNueva)}</b> (pide las ${fmtH(p.hora)}): los camiones están ocupados. Puedes ofrecerle esa hora con «Rechazar → ⏳ Hoy».</div>`;
+  return`<div class="s pos">✅ Cabe: primer camión en obra hacia las ${fmtH(Math.max(pl.llegaNueva,p.hora))}, último viaje de vuelta a las ${fmtH(pl.finNueva)}.</div>`;
+}
+// versión corta para la bandeja de llamadas (se recalcula cada 5 min de juego)
+function cabeCorto(p){
+  if(esAsf(p)||!R.enDia||R.tarde)return'';
+  if(p._cabeT===undefined||R.min-p._cabeT>=5){const pl=planDia(p);p._cabeT=R.min;
+    p._cabe=!pl.filas.length?' · ⛔ sin camiones':pl.finNueva>CORTE?' · ⛔ hoy no cabe':pl.llegaNueva>p.hora+30?` · ⚠️ llegarías ${fmtH(pl.llegaNueva)}`:' · ✅ cabe'}
+  return p._cabe;
+}
+// Panel visual: una barra por camión de la hora de inicio a la de corte
+function pintarPlan(){
+  const pl=planDia(),a0=Math.min(INICIO,R.min),a1=Math.max(CORTE,...pl.filas.flatMap(f=>f.bloques.map(b=>b.b))),W=a1-a0,pc=t=>((t-a0)/W*100).toFixed(2)+'%';
+  if(!pl.filas.length)return'';
+  const col=id=>`hsl(${(id*67)%360},55%,48%)`;
+  let h=`<div class="card mini plan"><div class="t">📅 Plan del día <small>viajes previstos por camión</small></div><div class="planEje"><span style="left:0">${fmtH(a0)}</span><span style="left:${pc(FIN)};transform:translateX(-50%)">${fmtH(FIN)}</span><span style="right:0">${fmtH(a1)}</span></div>`;
+  for(const f of pl.filas){h+=`<div class="planFila"><b>${f.c.id}</b><div class="planBarra"><i class="ahora" style="left:${pc(R.min)}"></i><i class="fin" style="left:${pc(FIN)}"></i><i class="corte" style="left:${pc(CORTE)}"></i>`;
+    for(const b of f.bloques)h+=`<em title="${esc(b.cli)} · ${fmtH(b.a)}–${fmtH(b.b)}" style="left:${pc(b.a)};width:calc(${((b.b-b.a)/W*100).toFixed(2)}% - 1px);background:${b.curso?'#6b7785':col(b.id)}${b.tarde?';outline:2px solid #e2b33b':''}"></em>`;
+    h+=`</div></div>`}
+  const libres=pl.filas.filter(f=>f.libre<FIN-60);
+  h+=`<div class="s">${pl.noCabe.length?`<span class="neg">⛔ No da tiempo hoy a: ${pl.noCabe.map(esc).join(', ')}. Pásala a mañana o recórtala.</span>`:pl.tarde.length?`<span style="color:#e2b33b">⚠️ Llegarás tarde a: ${pl.tarde.map(esc).join(', ')}.</span>`:libres.length?`<span class="pos">✅ Hay hueco: ${libres.map(f=>`${f.c.id} libre desde las ${fmtH(Math.max(R.min,f.libre))}`).join(' · ')}.</span>`:'Camiones completos hasta el final de la jornada.'}</div>
+  <div class="s" style="color:#9aa6b2">Gris: viaje en curso. Borde amarillo: llegará tarde. Línea roja: ahora · blanca: fin de jornada · naranja: corte (horas extra).</div></div>`;
+  return h;
+}
 function estimarFijo(p){if(!p._est||R.min-p._estT>15){p._est=estimar(p);p._estT=R.min}return p._est}
 // Bandeja fija de llamadas: cada llamada se queda en pantalla hasta que la atiendes o cuelga.
 // Cada fila tiene su clave y solo se cambia el texto que varía: nada parpadea ni se mueve.
@@ -1361,6 +1439,8 @@ function pintarBandeja(){
   if(R.reto){claves.add('reto');let el=caja.querySelector('[data-k="reto"]');const p=R.pedidos.find(q=>q.id===R.reto.pid),c=R.camiones.find(x=>x.id===R.reto.cid),s=c&&choferDe(c);
     if(!el){el=document.createElement('div');el.className='ll';el.dataset.k='reto';el.style.borderLeftColor='#7dff8a';el.style.borderColor='rgba(125,255,138,.5)';
       if(R.reto.tipo==='pala')el.innerHTML=`<div class="tx">🚜 <b>${esc(R.reto.palista||'El palista')}</b> te deja la pala: hay que llenar las tolvas<small>${[120,105,90][R.reto.dif-1]} s · ${['fácil','normal','difícil'][R.reto.dif-1]} · la planta carga más rápido si sale bien</small></div><button class="ok" data-acc="jugarReto">Coger la pala</button><button data-acc="noReto" title="Que lo haga el palista">✕</button>`;
+      else if(R.reto.tipo==='abrams')el.innerHTML=`<div class="tx">🧪 El director de obra de <b>${esc(p?p.cliente:'la obra')}</b> pide un <b>cono de Abrams</b><small>Control de calidad antes de descargar · ${['fácil','normal','difícil'][R.reto.dif-1]} · propina y reputación</small></div><button class="ok" data-acc="jugarReto">Hacer el ensayo</button><button data-acc="noReto" title="Que lo haga el chófer">✕</button>`;
+      else if(R.reto.tipo==='maniobra')el.innerHTML=`<div class="tx">🚚 Acceso estrecho en <b>${esc(p?p.cliente:'la obra')}</b>: hay que entrar <b>marcha atrás</b><small>${esc(s?s.nombre:'El chófer')} te deja el volante · ${['fácil','normal','difícil'][R.reto.dif-1]} · propina si no hay golpes</small></div><button class="ok" data-acc="jugarReto">Coger el volante</button><button data-acc="noReto" title="Que lo haga el chófer">✕</button>`;
       else if(R.reto.tipo==='canaleta')el.innerHTML=`<div class="tx">🚚 <b>${esc(s?s.nombre:'El chófer')}</b> descarga por canaleta en ${esc(p?p.cliente:'la obra')}<small>Zanja de cimentación · ${['fácil','normal','difícil'][R.reto.dif-1]} · propina si sale bien</small></div><button class="ok" data-acc="jugarReto">Coger el camión</button><button data-acc="noReto" title="Que lo haga el chófer">✕</button>`;
       else el.innerHTML=`<div class="tx">🎮 <b>${esc(s?s.nombre:'El chófer')}</b> te pide ayuda con la bomba en ${esc(p?p.cliente:'la obra')}<small>${{suelo:'Losa',muro:'Muro',pilares:'Pilares',zapatas:'Zapatas',escalera:'Escalera',piscina:'Piscina'}[R.reto.modo]} · ${['fácil','normal','difícil'][R.reto.dif-1]} · propina si sale bien</small></div><button class="ok" data-acc="jugarReto">Coger el mando</button><button data-acc="noReto" title="Que lo haga el bombista">✕</button>`;
       caja.insertBefore(el,caja.firstChild)}}
@@ -1371,7 +1451,7 @@ function pintarBandeja(){
       else el.innerHTML=`<div class="tx" data-acc="verLlamada" data-id="${p.id}" style="cursor:pointer">${p.falta?'⚠️':'📞'} <b>${esc(p.cliente)}</b>${estTxt(p.cliente)} · ${p.falta?'¡faltan ':''}${p.m3} ${ud(p)}${p.falta?'!':''} ${esAsf(p)?'asfalto':p.tipo}<small></small></div><button class="ok" data-acc="aceptar" data-id="${p.id}">Aceptar</button><button data-acc="pre-rechazar" data-id="${p.id}" title="Rechazar, ponerla más tarde o pasarla a mañana">✕</button>`;
       const sig=caja.children[i+(R.reto?1:0)];caja.insertBefore(el,sig||null)}
     const queda=Math.max(0,Math.round(p.expira-R.min)),sm=el.querySelector('small'),e=estimarFijo(p);
-    const t=`${p.pueblo} · para las ${fmtH(p.hora)} · ${e.beneficio>=0?'+':''}${fmtE(e.beneficio)} · cuelga en ${queda} min`;
+    const t=`${p.pueblo} · para las ${fmtH(p.hora)} · ${e.beneficio>=0?'+':''}${fmtE(e.beneficio)} · cuelga en ${queda} min${cabeCorto(p)}`;
     if(sm.textContent!==t)sm.textContent=t;const pr=queda<=10;if(sm.classList.contains('prisa')!==pr)sm.classList.toggle('prisa',pr)});
   let mas=caja.querySelector('.mas');const extra=ll.length-vistas.length;
   if(extra>0){if(!mas){mas=document.createElement('div');mas.className='mas';mas.dataset.k='mas';mas.dataset.acc='verLlamada';caja.appendChild(mas)}const t=`+${extra} llamada${extra>1?'s':''} más en Obras`;if(mas.textContent!==t)mas.textContent=t}
@@ -1406,7 +1486,7 @@ function pintarUI(forzar){
     for(const p of ll){const e=estimarFijo(p);
       h+=`<div class="card llamada nueva" data-k="ll${p.id}"><div class="t">${p.falta?'⚠️':'📞'} ${esc(p.cliente)}${estTxt(p.cliente)}${estrellas(p.cliente)?' <small>cliente habitual</small>':''}</div><div class="s">${esc(p.obra)} · <b>${esc(p.pueblo)}</b></div>
       <div class="datos"><span><b>${p.m3} ${ud(p)}</b> ${esAsf(p)?'asfalto ':''}${p.tipo}</span><span>${p.precio} €/${ud(p)}</span><span>${PLAZO_COBRO[p.clase]?`paga a ${Math.round(PLAZO_COBRO[p.clase]*1.45)} días`:'paga al contado'}</span><span>para las <b>${fmtH(p.hora)}</b></span><span>${p.km.toFixed(1)} km</span></div>
-      <div class="s">${e.viajes} viaje${e.viajes>1?'s':''} · ~${e.horas.toFixed(1)} h de camión · venta ${fmtE(e.ingreso)} · beneficio aprox. <b class="${e.beneficio>=0?'pos':'neg'}">${fmtE(e.beneficio)}</b></div>
+      <div class="s">${e.viajes} viaje${e.viajes>1?'s':''} · ~${e.horas.toFixed(1)} h de camión · venta ${fmtE(e.ingreso)} · beneficio aprox. <b class="${e.beneficio>=0?'pos':'neg'}">${fmtE(e.beneficio)}</b></div>${avisoCabe(p)}
       ${p.contra?`<div class="s neg">⚔️ ${p.contra.r} le ofrece ${p.contra.precio} €/m³. Si no igualas, se va con ellos.</div><div class="bt"><button class="jb ok" data-acc="igualar" data-id="${p.id}">Igualar a ${p.contra.precio} €/m³</button></div>`:''}
       <div class="s espera">Cuelga a las ${fmtH(p.expira)}</div>
       <div class="bt"><button class="jb ok" data-acc="aceptar" data-id="${p.id}">Aceptar</button>${rolCon('oficina','negociacion')?`<button class="jb" data-acc="regatear" data-id="${p.id}" ${p.regateado?'disabled':''}>${p.regateado?'Regateado':'🤝 Regatear'}</button>`:''}<button class="jb" data-acc="pre-rechazar" data-id="${p.id}">Rechazar</button></div>
@@ -1440,12 +1520,13 @@ function pintarUI(forzar){
     const habs=Object.keys(J.clientes||{}).filter(n=>estrellas(n)>0).sort((a,b)=>J.clientes[b].pts-J.clientes[a].pts);
     if(habs.length)h+=`<h5>Clientes habituales</h5><div class="card mini">${habs.slice(0,8).map(n=>`<div class="s">${'⭐'.repeat(estrellas(n))} <b>${esc(n)}</b> · ${J.clientes[n].n} obra${J.clientes[n].n>1?'s':''}</div>`).join('')}<div class="s" style="color:#9aa6b2;margin-top:4px">Llaman más, pagan hasta 6 €/m³ más y esperan más al teléfono. Si les fallas, pierden estrellas.</div></div>`;
     const hoy=R.pedidos.filter(p=>['aceptado','servido','incompleto','cancelado','aplazado'].includes(p.estado)&&!(p.estado==='aplazado'&&p.creado===INICIO));
-    if(hoy.length){h+=`<h5>Obras de hoy</h5>`;for(const p of hoy){const pr=p.entregado/p.m3,riesgo=p.estado==='aceptado'&&p.llegada===null&&R.min>p.hora-20;
+    if(hoy.length){h+=`<h5>Obras de hoy</h5>`+(R.enDia?pintarPlan():'');for(const p of hoy){const pr=p.entregado/p.m3,riesgo=p.estado==='aceptado'&&p.llegada===null&&R.min>p.hora-20;
       h+=`<div class="card mini" data-acc="ver" data-x="${p.x}" data-y="${p.y}"><div class="t">${p.estado==='servido'?'✅':p.estado==='incompleto'||p.estado==='cancelado'?'❌':p.estado==='aplazado'?'📅':'🏗️'} ${esc(p.cliente)} <small>${esc(p.pueblo)}${p.estado==='cancelado'?' · cancelada':p.estado==='aplazado'?' · pasa a mañana':p.m3Orig?` · recortada (pedía ${p.m3Orig})`:''}</small></div>
       <div class="s">${p.entregado}/${p.m3} ${ud(p)} ${p.tipo} · hora ${fmtH(p.hora)}${p.enCamino?` · ${p.enCamino} ${ud(p)} en camino`:''}${riesgo?' · <span class="neg">⏱️ vamos tarde</span>':''}</div>${barra(pr,1,p.estado==='servido'?'#3fae5a':'#f39c34')}
       ${p.estado==='aceptado'&&restante(p)>0?`<div class="bt">${!p.intentoAplazar&&p.clase!=='publica'?`<button class="jb" data-acc="aplazarPed" data-id="${p.id}">📅 A mañana</button>`:''}<button class="jb" data-acc="cancelarPed" data-id="${p.id}">🚫 Cancelar</button></div>`:''}</div>`}}
   }
   if(pestana==='flota'){
+    if(R.enDia)h+=pintarPlan();
     for(const c of R.camiones){const s=c.chofer?persona(c.chofer):null;
       h+=`<div class="card mini" data-acc="ver" data-x="${c.x}" data-y="${c.y}"><div class="t">${c.tipo==='hormigonera'?'🚚':c.tipo==='banera'?'🚛':c.tipo==='asfaltera'?'🛣️':'🛢️'} ${c.id} <small>${c.tipo==='banera'?'bañera de áridos':c.tipo==='asfaltera'?'bañera de asfalto':c.tipo}</small></div>
       <div class="s">${averiada(c.id)?`<span class="neg">🔧 Averiado: ${esc(maq(c.id).averia.desc)}</span>`:estadoCamion(c)}</div><div class="s">${s?`Chófer: ${esc(s.nombre)}${disponible(s)?'':enCurso(s)?' (de curso)':' (de baja)'}`:'Proveedor de cemento'} · ${c.km.toFixed(1)} km hoy</div>
@@ -1589,6 +1670,11 @@ function onAccion(e){
   else if(a==='aum-si'||a==='aum-no'){const s=persona(el.dataset.id);J.peticiones=J.peticiones.filter(q=>q.id!==el.dataset.id);
     if(s){if(a==='aum-si'){s.salario=Math.round(s.salario*1.1);s.contento=Math.min(100,s.contento+25)}else s.contento=Math.max(0,s.contento-10)}
     el.closest('.peticion').innerHTML=a==='aum-si'?`✔️ ${esc(s.nombre)}: aumento concedido.`:`✖️ ${esc(s.nombre)}: aumento rechazado (se enfada un poco).`}
+  else if(a==='cerrarProg')cerrarModal();
+  else if(a==='calidadAlta'){if(window.calidad3D)calidad3D(0);verProgreso()}
+  else if(a==='calidadBaja'){let c=0;try{c=+localStorage.getItem('horinsa-calidad')||0}catch(_){}if(window.calidad3D)calidad3D(Math.min(3,c+1));verProgreso()}
+  else if(a==='repetirGuia'){J.tuto=0;guardar();cerrarModal();pintarTuto()}
+  else if(a==='musica'){ponerMusica(!musicaOn());verProgreso()}
   else if(a==='reiniciar'){if(confirm('¿Seguro? Se pierde la partida actual.')){try{localStorage.removeItem('horinsa-partida')}catch(_){}J=migrar(partidaNueva());guardar();cerrarModal();empezarDia()}}
   else if(a==='regatear')regatear(+el.dataset.id);
   else if(a==='contratar-mec')contratarMecanico();
@@ -1782,7 +1868,7 @@ function iniciarJuego(){
   document.querySelectorAll('#jTabs button[data-t]').forEach(b=>b.onclick=()=>{pestana=b.dataset.t;$('jPanel').classList.remove('plegado');document.querySelectorAll('#jTabs button[data-t]').forEach(x=>x.classList.toggle('on',x===b));b.classList.remove('aviso');pintarUI(true)});
   document.querySelectorAll('#jVel button[data-v]').forEach(b=>b.onclick=()=>ponerVel(+b.dataset.v));$('jSaltar').onclick=saltarTarde;
   $('jSel').onclick=e=>{const b=e.target.closest('[data-sel]');if(b)ordenGrupo(b.dataset.sel)};
-  $('jSel').onchange=e=>{if(e.target.matches('[data-selobra]')&&e.target.value){const v=e.target.value;e.target.blur();ordenGrupo('obra',v)}};$('jObjB').onclick=()=>ficha({tipo:'j-obj',d:{}});
+  $('jSel').onchange=e=>{if(e.target.matches('[data-selobra]')&&e.target.value){const v=e.target.value;e.target.blur();ordenGrupo('obra',v)}};$('jObjB').onclick=()=>ficha({tipo:'j-obj',d:{}});$('jNivel').onclick=verProgreso;$('jMus').onclick=e=>{e.stopPropagation();ponerMusica(!musicaOn())};$('jMus').textContent=musicaOn()?'🎵':'🔇';$('jNivel').style.cursor='pointer';
   $('jCuerpo').addEventListener('click',onAccion);$('jCuerpo').addEventListener('change',onAccion);$('jLlam').addEventListener('click',onAccion);
   $('jCuerpo').addEventListener('input',e=>{const t=e.target;if(!t.dataset.licit)return;const v=+t.value,cm=+t.dataset.coste,tot=+t.dataset.tot;
     $('ofTxt'+t.dataset.licit).innerHTML=`Oferta: <b>${v} €/m³</b> · margen ${Math.round(v-cm)} €/m³ · beneficio aprox. ${fmtE((v-cm)*tot)}`});
@@ -1801,6 +1887,119 @@ function iniciarJuego(){
    :`<div class="logoG">H</div><h2>HORINSA · Planta nº 1</h2>
    <p>Empiezas con una planta pequeña cerca de Playa Honda: <b>1 línea con 3 tolvas</b> (30 m³/h), <b>2 hormigoneras</b>, <b>1 bañera</b> para traer áridos de la cantera y <b>5 personas</b>.</p>
    <p>La jornada es de <b>07:30 a 15:30</b> (los días con obras a las 07:00 se entra antes). Si tienes mecánico de noche, el taller sigue hasta las 22:00. Durante la mañana llaman obras: tú decides si las aceptas. Si no da tiempo, el equipo hace horas extra… y se quema.</p>
-   <p>Caja inicial: <b>60.000 €</b>. Espacio = pausa.</p>
+   <p>Caja inicial: <b>60.000 €</b>. Espacio = pausa. Una pequeña <b>guía</b> te acompaña el primer día.</p>
    <button class="jb grande" data-acc="empezar">Empezar el primer día</button>`);
 }
+
+/* --------------------------- Música relajante ---------------------------
+   Generada en el momento con Web Audio (no hay archivos): acordes suaves de fondo (pad),
+   un arpegio lento tipo música de caja y un bajo muy suave, con eco. Volumen bajo.
+   Arranca con el primer toque (los navegadores no dejan sonar nada antes). */
+const MUS={ctx:null,on:false,timer:null,paso:0,master:null};
+function musicaOn(){try{return localStorage.getItem('horinsa-musica')!=='0'}catch(e){return true}}
+function ponerMusica(si){
+  try{localStorage.setItem('horinsa-musica',si?'1':'0')}catch(e){}
+  if(si)arrancarMusica();else pararMusica();
+  const b=$('jMus');if(b){b.textContent=si?'🎵':'🔇';b.title=si?'Quitar la música':'Poner música relajante'}
+}
+function arrancarMusica(){
+  if(MUS.on)return;
+  try{
+    if(!MUS.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;MUS.ctx=new C();
+      const c=MUS.ctx,m=c.createGain();m.gain.value=0;m.connect(c.destination);MUS.master=m;
+      // eco suave (delay con realimentación y filtro) para que suene envolvente
+      const d=c.createDelay(1.5),fb=c.createGain(),lp=c.createBiquadFilter();d.delayTime.value=.42;fb.gain.value=.35;lp.type='lowpass';lp.frequency.value=1800;
+      d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(m);MUS.eco=d}
+    const c=MUS.ctx;if(c.state==='suspended')c.resume();
+    MUS.master.gain.cancelScheduledValues(c.currentTime);MUS.master.gain.setTargetAtTime(.16,c.currentTime,1.5);
+    MUS.on=true;MUS.t=c.currentTime+.1;programarMusica();MUS.timer=setInterval(programarMusica,500);
+  }catch(e){}
+}
+function pararMusica(){
+  MUS.on=false;clearInterval(MUS.timer);
+  if(MUS.ctx&&MUS.master){MUS.master.gain.setTargetAtTime(0,MUS.ctx.currentTime,.6)}
+}
+// Progresión en Re mayor: Dmaj7 · Bm7 · Gmaj7 · A6sus — cada acorde 4 tiempos a 66 ppm
+const ACORDES=[[50,57,61,64,66],[47,54,57,62,64],[43,50,54,59,62],[45,52,57,59,64]];
+const nota=n=>440*Math.pow(2,(n-69)/12);
+function tono(f,t,dur,vol,tipo,ataque,eco){
+  const c=MUS.ctx,o=c.createOscillator(),g=c.createGain();o.type=tipo;o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+ataque);g.gain.setTargetAtTime(0,t+Math.max(ataque,dur*.55),dur*.3);
+  o.connect(g);g.connect(MUS.master);if(eco)g.connect(MUS.eco);o.start(t);o.stop(t+dur*1.8+.2);
+}
+function programarMusica(){
+  if(!MUS.on||!MUS.ctx)return;const c=MUS.ctx,negra=60/66;
+  while(MUS.t<c.currentTime+1.5){
+    const t=MUS.t,k=MUS.paso,acorde=ACORDES[Math.floor(k/8)%4],tiempo=k%8;
+    if(tiempo===0){for(const n of acorde.slice(0,4))tono(nota(n),t,negra*4.2,.05,'sine',1.2,false);      // pad: acorde largo y suave
+      tono(nota(acorde[0]-12),t,negra*3.6,.07,'triangle',.4,false)}                                          // bajo
+    // arpegio de corcheas: notas del acorde una octava arriba, con silencios al azar para que respire
+    if(Math.random()<.72){const n=acorde[[0,2,4,3,1,3,2,4][tiempo]]+12;tono(nota(n),t,negra*1.6,.045,'triangle',.01,true)}
+    if(tiempo===6&&Math.random()<.35)tono(nota(acorde[4]+24),t,negra*2,.02,'sine',.02,true);               // campanita ocasional
+    MUS.t+=negra/2;MUS.paso++;
+  }
+}
+// la música arranca con el primer toque o clic en la página (si está activada)
+['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{if(musicaOn()&&!MUS.on)arrancarMusica()},{once:false,passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!MUS.ctx)return;if(document.hidden)MUS.ctx.suspend();else if(MUS.on)MUS.ctx.resume()});
+
+/* --------------------------- Progreso ---------------------------
+   Pantalla que se abre con el botón de nivel: experiencia, qué desbloquea el siguiente nivel,
+   cuánto falta para las próximas compras y cómo van los últimos días. */
+const DESBLOQ_N={acopios:'Acopios de áridos más grandes',hormigonera:'Comprar hormigoneras',mecanico:'Contratar mecánicos',tolva4:'4ª tolva',lab1:'Laboratorio de fórmulas',licitaciones:'Licitaciones públicas',mejMaq:'Mejoras de máquinas',tolva5:'5ª tolva',cantera:'Cantera propia',silo2:'2º silo de cemento',linea2:'2ª línea de producción',lab2:'Laboratorio nivel 2',ampliarCantera:'Ampliar la cantera',lab3:'Laboratorio nivel 3',asfalto:'Planta de asfalto',planta2:'2ª planta en Playa Blanca',rivales:'Comprar a la competencia',islas:'Delegaciones en otras islas'};
+function verProgreso(){
+  const n=J.nivel,max=n>=NIVEL_XP.length,xa=NIVEL_XP[n-1]||0,xs=NIVEL_XP[n]||J.xp,pr=max?1:(J.xp-xa)/(xs-xa);
+  const prox=Object.keys(DESBLOQ).filter(k=>DESBLOQ[k]===n+1).map(k=>DESBLOQ_N[k]||k);
+  const despues=Object.keys(DESBLOQ).filter(k=>DESBLOQ[k]>n+1).sort((a,b)=>DESBLOQ[a]-DESBLOQ[b]).slice(0,3).map(k=>`${DESBLOQ_N[k]||k} (nv ${DESBLOQ[k]})`);
+  // metas de compra (solo lo que ya puedes comprar o desbloqueas pronto)
+  const metas=[];const hor=J.flota.filter(f=>f.tipo==='hormigonera').length;
+  if(DESBLOQ.hormigonera<=n+1)metas.push(['🚚 Hormigonera nº '+(hor+1),PRECIO.hormigonera,puede('hormigonera')]);
+  if(J.tolvas<5&&DESBLOQ['tolva'+(J.tolvas+1)]<=n+1)metas.push(['🏗️ Tolva nº '+(J.tolvas+1)+' (+12 m³/h)',PRECIO.tolva,puede('tolva'+(J.tolvas+1))]);
+  if(!J.canteraPropia&&DESBLOQ.cantera<=n+2)metas.push(['⛰️ Cantera propia (áridos a 3 €/t)',PRECIO.cantera,puede('cantera')]);
+  if((J.lineas||1)<2&&DESBLOQ.linea2<=n+2)metas.push(['🏭 2ª línea de producción',PRECIO_EXTRA.linea2,puede('linea2')]);
+  const bar=(f,col)=>`<div style="height:9px;background:#151b21;border:1px solid #2b3540;border-radius:5px;overflow:hidden;margin:3px 0 8px"><div style="height:100%;width:${Math.round(Math.max(0,Math.min(1,f))*100)}%;background:${col}"></div></div>`;
+  // últimos días: barras de beneficio
+  const hs=J.historial.slice(-10),mx=Math.max(1,...hs.map(d=>Math.abs(d.beneficio)));
+  const graf=hs.length?`<svg viewBox="0 0 ${hs.length*30} 90" style="width:100%;height:96px;display:block"><line x1="0" y1="45" x2="${hs.length*30}" y2="45" stroke="#3a4652"/>${hs.map((d,i)=>{const h=Math.abs(d.beneficio)/mx*40,pos=d.beneficio>=0;return`<rect x="${i*30+5}" y="${pos?45-h:45}" width="20" height="${Math.max(1,h)}" rx="3" fill="${pos?'#3fae5a':'#d9534f'}"><title>${esc(d.fecha||'')}: ${fmtE(d.beneficio)}</title></rect>`}).join('')}</svg>
+    <div class="s" style="color:#9aa6b2">Beneficio de los últimos ${hs.length} días · media ${fmtE(hs.reduce((a,d)=>a+d.beneficio,0)/hs.length)} al día</div>`:'<div class="s" style="color:#9aa6b2">Aún no hay días cerrados.</div>';
+  const cal=(()=>{try{return +localStorage.getItem('horinsa-calidad')||0}catch(e){return 0}})();
+  modal(`<h2 style="margin-top:0">📈 Tu progreso</h2>
+   <div class="s">Nivel <b>${n}</b> · ${J.xp} XP${max?' · nivel máximo':` · siguiente nivel con ${xs} XP (faltan ${xs-J.xp})`}</div>${bar(pr,'#f2b705')}
+   ${prox.length?`<div class="s">🔓 <b>En el nivel ${n+1}:</b> ${prox.map(esc).join(' · ')}</div>`:''}${despues.length?`<div class="s" style="color:#9aa6b2">Más adelante: ${despues.map(esc).join(' · ')}</div>`:''}
+   <div class="s" style="color:#9aa6b2;margin-top:4px">La experiencia llega sirviendo obras (más si llegas puntual), cumpliendo objetivos 🎯 y jugando bien los minijuegos.</div>
+   <h5>Próximas compras · caja ${fmtE(J.caja)}</h5>
+   ${metas.length?metas.map(([t,p,ok])=>`<div class="s">${t}: <b>${fmtE(p)}</b> ${J.caja>=p?(ok?'<span class="pos">· ¡ya te llega!</span>':`<span style="color:#9aa6b2">· te llega, falta subir de nivel</span>`):`· faltan ${fmtE(p-J.caja)}`}</div>${bar(J.caja/p,J.caja>=p?'#3fae5a':'#5aa9e6')}`).join(''):'<div class="s">Nada pendiente ahora mismo.</div>'}
+   <h5>Últimos días</h5>${graf}
+   <h5>Ajustes</h5>
+   <div class="s">Calidad gráfica: <b>${['alta','media','baja','mínima'][cal]}</b>${cal?' (bajada sola porque iba lento)':''}</div>
+   <div class="bt" style="flex-wrap:wrap">${cal?'<button class="jb" data-acc="calidadAlta">Volver a calidad alta</button>':''}<button class="jb" data-acc="calidadBaja">Bajar calidad</button><button class="jb" data-acc="repetirGuia">Repetir la guía</button><button class="jb" data-acc="musica">${musicaOn()?'🔇 Quitar música':'🎵 Poner música'}</button></div>
+   <button class="jb grande" style="margin-top:10px" data-acc="cerrarProg">Seguir jugando</button>`);
+}
+
+/* --------------------------- Guía del primer día ---------------------------
+   Tarjetita fija que va enseñando lo básico. Resalta el botón del que habla y pasa sola
+   al siguiente paso cuando haces lo que pide (o con «Siguiente»). J.tuto = paso actual, -1 = terminada. */
+const TUTO=[
+  {sel:'#zhome',t:'🏭 Esta es tu planta',d:'Desde aquí sale todo el hormigón. Si te pierdes por el mapa, el botón <b>⌂</b> te trae de vuelta a la planta. Arrastra para moverte, pellizca o usa la rueda para acercarte.'},
+  {sel:'#jVel',t:'⏱️ El reloj',d:'La jornada avanza sola. <b>❚❚</b> pausa y <b>×2 ×4 ×8</b> aceleran. Cuando entra una llamada, el juego se para solo para que decidas con calma.'},
+  {sel:'#jLlam',t:'📞 Espera una llamada',d:'En un momento llamará un cliente pidiendo hormigón. Déjalo correr…',hecho:()=>R.pedidos.some(p=>p.estado==='llamada'||p.estado==='aceptado'),auto:true},
+  {sel:'#jLlam',t:'✅ Acepta la obra',d:'Mira el beneficio y el aviso: <b>✅ cabe</b>, <b>⚠️ llegarías tarde</b> o <b>⛔ hoy no cabe</b>. Si cabe, pulsa <b>Aceptar</b>. Con <b>✕</b> puedes rechazarla, ponerla más tarde o pasarla a mañana.',hecho:()=>R.pedidos.some(p=>p.estado==='aceptado'||p.estado==='servido'),auto:true},
+  {sel:'#jTabs [data-t="flota"]',t:'🚚 Los camiones van solos',d:'La hormigonera carga en la planta, viaja a la obra, descarga y vuelve. En la pestaña <b>Flota</b> tienes el <b>Plan del día</b>: una barra por camión con sus viajes. Ábrela.',hecho:()=>pestana==='flota',auto:true},
+  {sel:'#jTabs',t:'🗂️ Las demás pestañas',d:'<b>Planta</b>: cemento, áridos, tolvas y mejoras (sin cemento ni áridos no hay hormigón). <b>Taller</b>: averías y mecánicos. <b>Equipo</b>: tu gente, cursos y sueldos. No les hagas echar muchas horas extra.'},
+  {sel:'#jObjB',t:'🎯 Objetivos y niveles',d:'Cada día tienes 3 objetivos y cada semana 2: dan experiencia. Con experiencia subes de <b>nivel</b> y se desbloquean más camiones, mecánicos, licitaciones… ¡Suerte con HORINSA!'}
+];
+function pintarTuto(){
+  let el=$('tuto');document.querySelectorAll('.tutoFoco').forEach(x=>x.classList.remove('tutoFoco'));
+  if(!J||J.tuto===undefined||J.tuto<0||J.tuto>=TUTO.length||!R.enDia||$('jModal').style.display==='grid'||window.MINIJUEGO){if(el)el.remove();return}
+  const P=TUTO[J.tuto];
+  if(P.hecho&&P.hecho()){J.tuto++;guardar();return pintarTuto()}
+  if(!el){el=document.createElement('div');el.id='tuto';document.body.appendChild(el);
+    el.addEventListener('click',e=>{const b=e.target.closest('[data-tu]');if(!b)return;if(b.dataset.tu==='sig')J.tuto++;else J.tuto=-1;guardar();pintarTuto()})}
+  const k=J.tuto+'';if(el.dataset.k!==k){el.dataset.k=k;if(J.tuto===0&&$('zhome'))setTimeout(()=>$('zhome').click(),300);
+    el.innerHTML=`<div class="tuN">Guía · ${J.tuto+1}/${TUTO.length}</div><b>${P.t}</b><p>${P.d}</p><div class="tuB">${P.auto?'':`<button class="jb ok" data-tu="sig">${J.tuto===TUTO.length-1?'¡Entendido!':'Siguiente ›'}</button>`}<button class="jb" data-tu="fin">Saltar guía</button></div>`}
+  const f=document.querySelector(P.sel);if(f)f.classList.add('tutoFoco');
+}
+setInterval(()=>{try{if(J&&J.tuto>=0)pintarTuto()}catch(e){}},700);
+
+// en el móvil, mantener pulsado un botón de minijuego no debe abrir el menú del navegador
+document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('#mjCapa,#plCapa,#cnCapa,#c3'))e.preventDefault()});
