@@ -40,6 +40,25 @@ canvas.drag{cursor:grabbing}
 #ficha .s span:first-child{white-space:nowrap}
 #ficha .tipo{color:var(--sub);font-size:12px;text-transform:uppercase;letter-spacing:.07em}
 #ficha p{font-size:13.5px;line-height:1.45;margin:10px 0 0;color:#d5dbe1}
+#ficha .fdatos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}
+#ficha .fdato{background:#0f141a;border:1px solid var(--borde);border-radius:8px;padding:6px 4px;text-align:center;display:flex;flex-direction:column;gap:1px}
+#ficha .fdato span{font-size:15px}#ficha .fdato b{font-size:14px}#ficha .fdato small{font-size:10.5px;color:var(--sub);line-height:1.15}
+#ficha .fh{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+#ficha .mjr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #ffffff12}
+#ficha .mjr>div{flex:1;min-width:0;font-size:12.5px;line-height:1.3}#ficha .mjr small{display:block;color:var(--sub);font-size:11.5px}
+#ficha .mjr .jb{flex:0 0 auto;min-width:86px;min-height:32px;font-size:12px;text-align:center}
+#ficha .mjr.hecha{opacity:.55}
+#jEligeB{height:28px;border-radius:7px;border:1px solid #f2b705;background:#222a33;color:var(--txt);font-size:14px;font-weight:700;cursor:pointer;padding:0 7px;white-space:nowrap}
+#jEligeB.on{background:#f2b705;color:#111}
+#jElige{position:fixed;left:50%;transform:translateX(-50%);top:112px;z-index:30;width:min(470px,calc(100vw - 20px));max-height:46vh;overflow-y:auto;overflow-x:hidden;background:rgba(20,26,33,.97);border:1px solid var(--borde);border-radius:12px;padding:8px;box-shadow:0 8px 28px #000a}
+#jElige .sgr{display:flex;gap:4px;margin-bottom:6px;position:sticky;top:-8px;background:inherit;padding-top:2px}
+#jElige .sgr button{flex:1;border:1px solid var(--borde);background:#222a33;color:var(--txt);border-radius:8px;height:30px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+#jElige .sgr button.on{background:#d2201f;border-color:#d2201f}#jElige .sgr .x{flex:0 0 32px}
+#jElige .sls{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:5px}
+#jElige .sch{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:9px;border:1px solid var(--borde);background:#161c23;color:var(--txt);cursor:pointer;min-width:0}
+#jElige .sch i{font-style:normal;font-size:20px}#jElige .sch b{font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#jElige .sch small{font-size:10.5px;color:var(--sub)}
+#jElige .sch:hover{border-color:#f2b705}#jElige .sch.on{border-color:#f2b705;background:#2a2410}#jElige .sch.mal{border-color:#d9534f}
+@media (max-width:600px){#jEligeB{padding:0 4px;font-size:12px;height:26px}#jElige{top:100px;max-height:40vh}}
 #ficha .cerrar{position:absolute;right:10px;top:8px;background:none;border:none;color:var(--sub);font-size:20px;cursor:pointer}
 #carga{position:fixed;inset:0;display:grid;place-items:center;background:#0a3a58;z-index:20;transition:opacity .4s}
 #carga div{text-align:center}
@@ -869,6 +888,7 @@ function ficha(o){
   const F=document.getElementById('ficha'),T=document.getElementById('fTipo'),N=document.getElementById('fNom'),B=document.getElementById('fCuerpo');
   window.__fichaO=o;
   if(o.tipo==='planta'&&window.juegoFicha&&typeof R!=='undefined'&&R)o={tipo:'j-planta'};
+  if(o.tipo==='cantera'&&window.juegoFicha&&typeof R!=='undefined'&&R)o={tipo:'j-cantera'};
   if(o.tipo.startsWith('j-')&&window.juegoFicha){window.__fichaO=o;const r=juegoFicha(o);if(T.textContent!==r[0])T.textContent=r[0];if(N.textContent!==r[1])N.textContent=r[1];if(window.__fichaH!==r[2]){window.__fichaH=r[2];B.innerHTML=r[2]}F.style.display='block';return}
   window.__fichaH=null;
   const tipos={capital:'Capital insular',muni:'Capital municipal',turis:'Núcleo turístico',pueblo:'Pueblo',aldea:'Pueblo pequeño'};
@@ -960,6 +980,7 @@ cargarDEM().finally(()=>setTimeout(()=>{const t0=performance.now();TERRENO=gener
 <script type="module" src="pala.js"></script>
 <script type="module" src="canaleta.js"></script>
 <script type="module" src="minijuegos2d.js"></script>
+<script type="module" src="grua3d.js"></script>
 <script>if ('serviceWorker' in navigator && isSecureContext && location.hostname !== 'localhost') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));</script>
 </body>
 </html>

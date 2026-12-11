@@ -380,16 +380,34 @@ function crearCarreteras(){
       else if (t === 'prin'){ linea(arc + 2, 3, false); linea(w - arc - 5, 3, false); linea(w / 2 - 1.5, 3, true); }
       else { linea(arc + 1, 2, true); linea(w - arc - 3, 2, true); linea(w / 2 - 1.5, 3, true); }
     }); tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = renderer.capabilities.getMaxAnisotropy(); return tx; };
+  // v10: OSM trae muchas vías duplicadas o calzadas dobles casi superpuestas. Se dibujan primero las de más rango
+  // y de las demás se quitan los tramos que van paralelos y pegados a una ya dibujada (así no se ven tiras dobles).
+  const tramos = {}; for (const t in tipos) tramos[t] = [];
+  { const ORDEN = ['auto', 'prin', 'sec', 'calle', 'pista'], cand = [];
+    for (const r of CARRETERAS){ if (r.j || !tipos[r.t]) continue;
+      const d = densificar(r.k), pts = []; let L = 0;
+      for (let k = 0; k < d.length; k++){ if (k === 0){ pts.push(d[0]); continue; }
+        const a = d[k - 1], b = d[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / .04)); L += l;
+        for (let s = 1; s <= n; s++) pts.push([a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n]); }
+      if (pts.length > 1) cand.push({ t: r.t, pts, L }); }
+    cand.sort((a, b) => ORDEN.indexOf(a.t) - ORDEN.indexOf(b.t) || b.L - a.L);
+    const CEL = .06, grid = new Map();
+    const meter = (a, b, w) => { const s = { a, b, w }; for (let i = Math.floor(Math.min(a[0], b[0]) / CEL); i <= Math.floor(Math.max(a[0], b[0]) / CEL); i++) for (let j = Math.floor(Math.min(a[1], b[1]) / CEL); j <= Math.floor(Math.max(a[1], b[1]) / CEL); j++){ const k = i + ',' + j; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(s); } };
+    const tapado = (p, dx, dz, w) => { const i0 = Math.floor(p[0] / CEL), j0 = Math.floor(p[1] / CEL);
+      for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++){ const l = grid.get(i + ',' + j); if (!l) continue;
+        for (const s of l){ const ex = s.b[0] - s.a[0], ez = s.b[1] - s.a[1], L2 = ex * ex + ez * ez || 1e-9, u = Math.max(0, Math.min(1, ((p[0] - s.a[0]) * ex + (p[1] - s.a[1]) * ez) / L2));
+          const d = Math.hypot(p[0] - s.a[0] - ex * u, p[1] - s.a[1] - ez * u); if (d > (s.w + w) / 2 * 1.08 + .001) continue;
+          if (Math.abs((dx * ex + dz * ez) / Math.sqrt(L2)) > .8) return true; } }
+      return false; };
+    for (const c of cand){ const w = tipos[c.t].a, n = c.pts.length, cub = new Uint8Array(n);
+      for (let k = 0; k < n; k++){ const o = c.pts[Math.max(0, k - 1)], q = c.pts[Math.min(n - 1, k + 1)], dx = q[0] - o[0], dz = q[1] - o[1], L = Math.hypot(dx, dz) || 1; cub[k] = tapado(c.pts[k], dx / L, dz / L, w) ? 1 : 0; }
+      let ini = -1;
+      for (let k = 0; k <= n; k++){
+        if (k < n && !cub[k]){ if (ini < 0) ini = k; continue; }
+        if (ini >= 0){ const a = Math.max(0, ini - 1), b = Math.min(n - 1, k); if (b > a){ const sub = c.pts.slice(a, b + 1); tramos[c.t].push(sub); for (let s = 1; s < sub.length; s++) meter(sub[s - 1], sub[s], w); } ini = -1; } } } }
   for (const t in tipos){
-    const T = tipos[t], pos = [], lado = [], ind = [], uv = [];
-    for (const r of CARRETERAS){
-      if (r.t !== t || r.j) continue;                    // las rotondas se construyen aparte, como anillos
-      const d = densificar(r.k), pts = [];
-      for (let k = 0; k < d.length; k++){
-        if (k === 0){ pts.push(d[0]); continue; }
-        const a = d[k - 1], b = d[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / .04));
-        for (let s = 1; s <= n; s++) pts.push([a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n]);
-      }
+    const T = tipos[t], pos = [], lado = [], ind = [], uv = [], aPos = [], aInd = [], aCol = [], conArcen = t === 'auto' || t === 'prin' || t === 'sec';
+    for (const pts of tramos[t]){
       const base = pos.length / 3; let largo = 0;
       for (let k = 0; k < pts.length; k++){
         if (k > 0) largo += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
@@ -400,10 +418,17 @@ function crearCarreteras(){
         const nx = -dz, nz = dx, h2 = T.a / 2, xl = p[0] + nx * h2, zl = p[1] + nz * h2, xr = p[0] - nx * h2, zr = p[1] - nz * h2, yc = hMesh(p[0], p[1]);
         const yl = Math.max(hMesh(xl, zl), yc - T.a * .35) + T.y, yr = Math.max(hMesh(xr, zr), yc - T.a * .35) + T.y;
         pos.push(xl, yl, zl, xr, yr, zr);
+        // arcén de grava con un pequeño talud hasta el terreno (da cuerpo a la carretera)
+        if (conArcen){ const wa = T.a * (t === 'auto' ? .15 : .22), ab = aPos.length / 3;
+          for (const [s, xe, ye, ze] of [[1, xl, yl, zl], [-1, xr, yr, zr]]){ const xo = xe + s * nx * wa, zo = ze + s * nz * wa, yo = hMesh(xo, zo) + T.y * .4;
+            aPos.push(xe, ye - T.y * .15, ze, xo, Math.min(yo, ye - T.y * .2), zo); const v = .8 + Math.random() * .2; aCol.push(.66 * v, .58 * v, .48 * v, .58 * v, .5 * v, .41 * v); }
+          if (k > 0){ const q = ab - 4; aInd.push(q, q + 1, q + 4, q + 1, q + 5, q + 4, q + 2, q + 6, q + 3, q + 3, q + 6, q + 7); } }
         lado.push(nx * T.a / 2, nz * T.a / 2, -nx * T.a / 2, -nz * T.a / 2);
         if (k > 0){ const q = base + (k - 1) * 2; ind.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
       }
     }
+    if (aPos.length){ const ga = new THREE.BufferGeometry(); ga.setAttribute('position', new THREE.Float32BufferAttribute(aPos, 3)); ga.setAttribute('color', new THREE.Float32BufferAttribute(aCol, 3)); ga.setIndex(aInd); ga.computeVertexNormals(); ga.computeBoundingSphere();
+      const ma = new THREE.Mesh(ga, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ma.receiveShadow = true; scene.add(ma); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('lado', new THREE.Float32BufferAttribute(lado, 2));
